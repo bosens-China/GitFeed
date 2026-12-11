@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.4.0](https://github.com/bosens-China/GitFeed/compare/v1.3.1...v1.4.0) (2026-12-11)
+
+
+### Features
+
+* **holidays:** 运行期间定期检查节假日并支持备用数据源 ([9ed7abb](https://github.com/bosens-China/GitFeed/commit/9ed7abb97b2e9f23a9b38be1754b90dd023f86ec))
+* **report:** 新增角色分组、周期翻页与周报排版切换 ([6ac5938](https://github.com/bosens-China/GitFeed/commit/6ac5938fff91eec798a13ce158a622c06fc52e88))
+
 ## [1.3.1](https://github.com/bosens-China/GitFeed/compare/v1.3.0...v1.3.1) (2026-10-10)
 
 
