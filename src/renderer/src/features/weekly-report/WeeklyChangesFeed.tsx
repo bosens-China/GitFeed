@@ -73,10 +73,16 @@ export function WeeklyChangesFeed({
               </span>
               <HolidayDateTag date={dayGroup.dayKey} calendar={holidayCalendar} />
               <Tag bordered={false} className="m-0 font-mono text-xs">
-                {dayGroup.totalCommits} {t('stats.commits', { defaultValue: '次提交' })}
+                {t('stats.commitCountLabel', {
+                  count: dayGroup.totalCommits,
+                  defaultValue: `${dayGroup.totalCommits} 次提交`
+                })}
               </Tag>
               <Tag color="blue" bordered={false} className="m-0 font-mono text-xs">
-                {dayGroup.repoCount} {t('stats.activeRepos', { defaultValue: '个工程' })}
+                {t('stats.repoCountLabel', {
+                  count: dayGroup.repoCount,
+                  defaultValue: `${dayGroup.repoCount} 个项目`
+                })}
               </Tag>
             </div>
 

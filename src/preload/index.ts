@@ -1,6 +1,8 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { IpcChannels } from '@shared/ipc'
 import type {
+  AddRepositoryResult,
+  AuthorGroup,
   AuthorIdentity,
   CommitDiffResult,
   MultiRepoWeeklyQueryResult,
@@ -8,6 +10,7 @@ import type {
   RepositoryBranchOverride,
   RepositoryUpdate,
   TimeRangeState,
+  WeeklyViewMemory,
   WorkbenchState
 } from '@shared/models'
 import type { UpdateCheckResult } from '@shared/update'
@@ -16,7 +19,7 @@ import type { HolidayStatus, HolidayYearData } from '@shared/holidays'
 const api = {
   platform: process.platform,
   getWorkbench: (): Promise<WorkbenchState> => ipcRenderer.invoke(IpcChannels.workbenchGet),
-  addRepository: (): Promise<WorkbenchState> => ipcRenderer.invoke(IpcChannels.workbenchAdd),
+  addRepository: (): Promise<AddRepositoryResult> => ipcRenderer.invoke(IpcChannels.workbenchAdd),
   removeRepository: (id: string): Promise<WorkbenchState> =>
     ipcRenderer.invoke(IpcChannels.workbenchRemove, id),
   setActiveRepository: (id: string | null): Promise<WorkbenchState> =>
@@ -25,8 +28,10 @@ const api = {
     ipcRenderer.invoke(IpcChannels.workbenchUpdateRepo, id, partial),
   updateProjectView: (id: string, memory: ProjectViewMemory): Promise<WorkbenchState> =>
     ipcRenderer.invoke(IpcChannels.workbenchUpdateProjectView, id, memory),
-  updateIdentities: (identities: AuthorIdentity[]): Promise<WorkbenchState> =>
-    ipcRenderer.invoke(IpcChannels.workbenchUpdateIdentities, identities),
+  updateWeeklyView: (memory: WeeklyViewMemory): Promise<WorkbenchState> =>
+    ipcRenderer.invoke(IpcChannels.workbenchUpdateWeeklyView, memory),
+  updateAuthorGroups: (groups: AuthorGroup[]): Promise<WorkbenchState> =>
+    ipcRenderer.invoke(IpcChannels.workbenchUpdateAuthorGroups, groups),
   updatePreferences: (includeMergeDefault: boolean): Promise<WorkbenchState> =>
     ipcRenderer.invoke(IpcChannels.workbenchUpdatePreferences, includeMergeDefault),
   discoverAuthors: (): Promise<AuthorIdentity[]> =>

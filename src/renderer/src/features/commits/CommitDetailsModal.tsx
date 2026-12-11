@@ -82,10 +82,10 @@ function FileDiff({ file }: { file: ParsedDiffFile }): React.JSX.Element {
     <div className="overflow-auto rounded border border-[var(--ant-color-border-secondary)] font-mono text-xs">
       <div className="sticky top-0 z-10 grid min-w-[900px] grid-cols-2 border-b border-[var(--ant-color-border-secondary)] bg-[var(--ant-color-fill-quaternary)] font-sans text-xs font-medium text-[var(--ant-color-text-secondary)]">
         <span className="border-r border-[var(--ant-color-border-secondary)] px-3 py-2">
-          {file.oldPath ?? t('commitDetails.notApplicable', { defaultValue: '无（新增文件）' })}
+          {file.oldPath ?? t('commitDetails.addedFile', { defaultValue: '无（新增文件）' })}
         </span>
         <span className="px-3 py-2">
-          {file.newPath ?? t('commitDetails.notApplicable', { defaultValue: '无（删除文件）' })}
+          {file.newPath ?? t('commitDetails.deletedFile', { defaultValue: '无（删除文件）' })}
         </span>
       </div>
       <div className="min-w-[900px]">
@@ -178,24 +178,26 @@ export function CommitDetailsModal({
                     <Alert
                       type="warning"
                       showIcon
-                      message={t('commitDetails.diffUnavailable', {
-                        defaultValue: '缺少工程信息，无法读取本地 Diff'
+                      title={t('commitDetails.diffUnavailable', {
+                        defaultValue: '缺少项目信息，无法读取本地 Diff'
                       })}
                     />
                   ) : diffQuery.isLoading ? (
                     <div className="flex min-h-52 items-center justify-center">
                       <Spin
-                        tip={t('commitDetails.loadingDiff', { defaultValue: '正在读取本地 Diff…' })}
+                        tip={t('commitDetails.loadingDiff', {
+                          defaultValue: '正在读取本地 Diff……'
+                        })}
                       />
                     </div>
                   ) : diffQuery.error ? (
                     <Alert
                       type="error"
                       showIcon
-                      message={t('commitDetails.diffLoadFailed', { defaultValue: 'Diff 加载失败' })}
+                      title={t('commitDetails.diffLoadFailed', { defaultValue: 'Diff 加载失败' })}
                       description={(diffQuery.error as Error).message}
                       action={
-                        <Button size="small" onClick={() => void diffQuery.refetch()}>
+                        <Button onClick={() => void diffQuery.refetch()}>
                           {t('common.retry', { defaultValue: '重试' })}
                         </Button>
                       }
@@ -271,7 +273,7 @@ export function CommitDetailsModal({
                       },
                       {
                         key: 'repository',
-                        label: t('commitDetails.repository', { defaultValue: '工程' }),
+                        label: t('commitDetails.repository', { defaultValue: '项目' }),
                         children: commit.repoName || '—'
                       },
                       {

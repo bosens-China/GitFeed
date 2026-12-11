@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Badge, Button, Card, Col, Row, Space, Switch, Tag, Tooltip, Typography } from 'antd'
 import {
   ArrowRight,
@@ -6,11 +7,14 @@ import {
   FolderPlus,
   GitBranch,
   LayoutGrid,
-  Plus
+  Pencil,
+  Plus,
+  RefreshCw
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { RepositoryStatus } from '@shared/models'
 import { useWorkbench } from '@renderer/hooks/useWorkbench'
+import { EditRepoModal } from './EditRepoModal'
 
 interface WelcomePageProps {
   onSelectProject: (repoId: string) => void
@@ -22,9 +26,20 @@ export function WelcomePage({
   onNavigateToWeeklyReport
 }: WelcomePageProps): React.JSX.Element {
   const { t } = useTranslation()
-  const { state: workbench, addRepository, updateRepo, adding } = useWorkbench()
+  const {
+    state: workbench,
+    addRepository,
+    updateRepo,
+    checkRepoStatus,
+    checkingRepoId,
+    adding
+  } = useWorkbench()
+  const [editingRepoId, setEditingRepoId] = useState<string | null>(null)
 
   const repositories = workbench?.repositories ?? []
+  const editingRepo = editingRepoId
+    ? (repositories.find((repo) => repo.id === editingRepoId) ?? null)
+    : null
 
   const renderStatusBadge = (status?: RepositoryStatus, errorMsg?: string): React.JSX.Element => {
     switch (status) {
@@ -59,7 +74,10 @@ export function WelcomePage({
         )
       default:
         return (
-          <Badge status="processing" text={t('settings.statusUnknown', { defaultValue: '就绪' })} />
+          <Badge
+            status="processing"
+            text={t('settings.statusUnknown', { defaultValue: '已就绪' })}
+          />
         )
     }
   }
@@ -69,7 +87,7 @@ export function WelcomePage({
     return (
       <div className="flex h-full flex-col overflow-hidden bg-[var(--ant-color-bg-layout)]">
         {/* 顶部统一 Header */}
-        <div className="flex min-h-[60px] shrink-0 items-center justify-between gap-4 border-b border-[var(--ant-color-border-secondary)] bg-[var(--ant-color-bg-container)] px-6 py-3.5">
+        <div className="relative z-10 flex min-h-[60px] shrink-0 items-center justify-between gap-4 border-b border-[var(--ant-color-border-secondary)] bg-[var(--ant-color-bg-container)] px-6 py-3.5 shadow-[0_2px_8px_rgba(0,0,0,0.05)] dark:shadow-[0_2px_10px_rgba(0,0,0,0.3)]">
           <div className="flex items-center gap-2.5">
             <LayoutGrid size={18} className="text-[var(--ant-color-primary)] shrink-0" />
             <span className="text-base font-semibold text-[var(--ant-color-text)]">
@@ -84,7 +102,7 @@ export function WelcomePage({
               loading={adding}
               onClick={addRepository}
             >
-              {t('sidebar.addBtn', { defaultValue: '添加工程' })}
+              {t('sidebar.addBtn', { defaultValue: '添加项目' })}
             </Button>
           </div>
         </div>
@@ -103,7 +121,7 @@ export function WelcomePage({
               <Typography.Paragraph className="text-[var(--ant-color-text-secondary)] text-sm md:text-base leading-relaxed">
                 {t('welcome.subtitle', {
                   defaultValue:
-                    '本地个人周报整理工具。跨工程聚合 Git 提交，并自动生成分类清晰的 Markdown 周报。'
+                    '本地优先的个人周报工具，跨项目聚合 Git 提交，按真实工作日生成 Markdown 周报。'
                 })}
               </Typography.Paragraph>
             </div>
@@ -116,7 +134,7 @@ export function WelcomePage({
               onClick={addRepository}
               className="h-11 px-8 text-base shadow-xs"
             >
-              {t('welcome.addFirstRepo', { defaultValue: '添加第一个本地工程' })}
+              {t('welcome.addFirstRepo', { defaultValue: '添加第一个本地项目' })}
             </Button>
 
             {/* 3步核心流程说明卡片 */}
@@ -130,7 +148,7 @@ export function WelcomePage({
                   <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[var(--ant-color-primary)] text-white text-[11px]">
                     1
                   </span>
-                  <span>{t('welcome.step1Title', { defaultValue: '添加本地仓库' })}</span>
+                  <span>{t('welcome.step1Title', { defaultValue: '添加本地 Git 仓库' })}</span>
                 </div>
                 <p className="text-xs text-[var(--ant-color-text-secondary)] m-0">
                   {t('welcome.step1Desc', {
@@ -152,7 +170,7 @@ export function WelcomePage({
                 </div>
                 <p className="text-xs text-[var(--ant-color-text-secondary)] m-0">
                   {t('welcome.step2Desc', {
-                    defaultValue: '按时间、作者、仓库和分支聚合需要纳入周报的提交。'
+                    defaultValue: '按时间、作者、项目和分支筛选需要纳入周报的提交。'
                   })}
                 </p>
               </Card>
@@ -170,7 +188,7 @@ export function WelcomePage({
                 </div>
                 <p className="text-xs text-[var(--ant-color-text-secondary)] m-0">
                   {t('welcome.step3Desc', {
-                    defaultValue: '分赛道管理与实时预览，复制 Markdown 直接交付。'
+                    defaultValue: '支持按时间或按项目实时预览，一键复制 Markdown 周报。'
                   })}
                 </p>
               </Card>
@@ -185,14 +203,17 @@ export function WelcomePage({
   return (
     <div className="flex h-full flex-col overflow-hidden bg-[var(--ant-color-bg-layout)]">
       {/* 顶部统一 Header */}
-      <div className="flex min-h-[60px] shrink-0 items-center justify-between gap-4 border-b border-[var(--ant-color-border-secondary)] bg-[var(--ant-color-bg-container)] px-6 py-3.5">
+      <div className="relative z-10 flex min-h-[60px] shrink-0 items-center justify-between gap-4 border-b border-[var(--ant-color-border-secondary)] bg-[var(--ant-color-bg-container)] px-6 py-3.5 shadow-[0_2px_8px_rgba(0,0,0,0.05)] dark:shadow-[0_2px_10px_rgba(0,0,0,0.3)]">
         <div className="flex items-center gap-2.5">
           <LayoutGrid size={18} className="text-[var(--ant-color-primary)] shrink-0" />
           <span className="text-base font-semibold text-[var(--ant-color-text)]">
             {t('nav.overview', { defaultValue: '项目概览' })}
           </span>
           <Tag color="blue" bordered={false} className="m-0 font-mono text-xs">
-            {repositories.length} {t('stats.activeRepos', { defaultValue: '个工程' })}
+            {t('stats.repoCountLabel', {
+              count: repositories.length,
+              defaultValue: `${repositories.length} 个项目`
+            })}
           </Tag>
         </div>
 
@@ -201,7 +222,7 @@ export function WelcomePage({
             {t('nav.weeklyReport', { defaultValue: '周报整理' })}
           </Button>
           <Button type="primary" icon={<Plus size={14} />} loading={adding} onClick={addRepository}>
-            {t('sidebar.addBtn', { defaultValue: '添加工程' })}
+            {t('sidebar.addBtn', { defaultValue: '添加项目' })}
           </Button>
         </div>
       </div>
@@ -211,7 +232,7 @@ export function WelcomePage({
         <div className="mx-auto max-w-5xl flex flex-col gap-5">
           <div className="text-xs text-[var(--ant-color-text-secondary)]">
             {t('welcome.projectsSubtitle', {
-              defaultValue: '点击任意项目进入对应的提交可视化看板与事项提炼，或直接整理本周周报。'
+              defaultValue: '点击任意项目查看提交分析，或直接进入周报整理。'
             })}
           </div>
 
@@ -272,16 +293,38 @@ export function WelcomePage({
                       />
                     </Space>
 
-                    <div
-                      className="flex items-center gap-1 font-medium text-[var(--ant-color-primary)] opacity-80 group-hover:opacity-100 cursor-pointer"
-                      onClick={() => onSelectProject(repo.id)}
-                    >
-                      <span>{t('welcome.enterProject', { defaultValue: '进入分析' })}</span>
-                      <ArrowRight
-                        size={13}
-                        className="transition-transform group-hover:translate-x-0.5"
-                      />
-                    </div>
+                    <Space size={4}>
+                      <Tooltip title={t('settings.recheck', { defaultValue: '重新检测' })}>
+                        <Button
+                          type="text"
+                          icon={
+                            <RefreshCw
+                              size={14}
+                              className={checkingRepoId === repo.id ? 'animate-spin' : ''}
+                            />
+                          }
+                          loading={checkingRepoId === repo.id}
+                          onClick={() => void checkRepoStatus(repo.id)}
+                        />
+                      </Tooltip>
+                      <Tooltip title={t('common.edit', { defaultValue: '编辑项目' })}>
+                        <Button
+                          type="text"
+                          icon={<Pencil size={14} />}
+                          onClick={() => setEditingRepoId(repo.id)}
+                        />
+                      </Tooltip>
+                      <div
+                        className="ml-1 flex items-center gap-1 font-medium text-[var(--ant-color-primary)] opacity-80 group-hover:opacity-100 cursor-pointer"
+                        onClick={() => onSelectProject(repo.id)}
+                      >
+                        <span>{t('welcome.enterProject', { defaultValue: '进入分析' })}</span>
+                        <ArrowRight
+                          size={14}
+                          className="transition-transform group-hover:translate-x-0.5"
+                        />
+                      </div>
+                    </Space>
                   </div>
                 </Card>
               </Col>
@@ -295,13 +338,19 @@ export function WelcomePage({
               >
                 <Plus size={24} className="text-[var(--ant-color-text-tertiary)] mb-2" />
                 <span className="text-sm font-medium text-[var(--ant-color-text-secondary)]">
-                  {t('welcome.addMoreProjects', { defaultValue: '添加更多本地工程' })}
+                  {t('welcome.addMoreProjects', { defaultValue: '添加更多本地项目' })}
                 </span>
               </div>
             </Col>
           </Row>
         </div>
       </div>
+
+      <EditRepoModal
+        open={Boolean(editingRepo)}
+        onClose={() => setEditingRepoId(null)}
+        repo={editingRepo}
+      />
     </div>
   )
 }

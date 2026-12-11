@@ -1,13 +1,15 @@
-import { Card, Radio, Space } from 'antd'
+import { Card, Radio, Space, Switch } from 'antd'
 import { Monitor, Moon, Settings, Sun } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useLocalStorageState } from 'ahooks'
 import { useTheme } from '@renderer/theme/context'
 import type { ThemeMode } from '@renderer/theme/types'
+import { useWorkbench } from '@renderer/hooks/useWorkbench'
 
 export function GeneralPreferencesCard(): React.JSX.Element {
   const { t, i18n } = useTranslation()
   const { mode, setMode } = useTheme()
+  const { state: workbench, updatePreferences } = useWorkbench()
 
   const [langPref, setLangPref] = useLocalStorageState<string>('gitfeed-language', {
     defaultValue: 'system'
@@ -100,6 +102,24 @@ export function GeneralPreferencesCard(): React.JSX.Element {
               { label: '简体中文', value: 'zh' },
               { label: 'English', value: 'en' }
             ]}
+          />
+        </div>
+
+        {/* 合并提交偏好 */}
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-t border-[var(--ant-color-border-secondary)] pt-4">
+          <div>
+            <div className="text-sm font-medium text-[var(--ant-color-text)]">
+              {t('settings.includeMergeDefault', { defaultValue: '默认包含合并提交' })}
+            </div>
+            <div className="text-xs text-[var(--ant-color-text-secondary)]">
+              {t('settings.includeMergeDesc', {
+                defaultValue: '默认关闭。开启后，跨仓库统计与提交列表中将包含分支合并提交。'
+              })}
+            </div>
+          </div>
+          <Switch
+            checked={workbench?.includeMergeDefault ?? false}
+            onChange={(val) => void updatePreferences(val)}
           />
         </div>
       </div>

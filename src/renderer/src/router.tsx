@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
   Outlet,
@@ -14,17 +14,20 @@ import {
 import { Alert, App, Button, Dropdown, Layout, Menu, Tag, Tooltip, Typography } from 'antd'
 import type { MenuProps } from 'antd'
 import {
+  EyeOff,
   FileText,
   FolderGit2,
   LayoutGrid,
   MoreHorizontal,
   Pencil,
   Plus,
+  RefreshCw,
   Settings,
   Trash2
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { RepositoryRecord } from '@shared/models'
+import appIcon from '@renderer/assets/icon.svg'
 import { useTheme } from '@renderer/theme/context'
 import { useWorkbench } from '@renderer/hooks/useWorkbench'
 import { WelcomePage } from '@renderer/features/welcome/WelcomePage'
@@ -34,6 +37,7 @@ import { SettingsPage } from '@renderer/features/settings/SettingsPage'
 import { EditRepoModal } from '@renderer/features/welcome/EditRepoModal'
 
 const { Sider, Content } = Layout
+const LAST_ROUTE_STORAGE_KEY = 'gitfeed-last-route'
 
 function RootLayout(): React.JSX.Element {
   const { t } = useTranslation()
@@ -44,19 +48,24 @@ function RootLayout(): React.JSX.Element {
     error: workbenchError,
     addRepository,
     removeRepository,
+    checkRepoStatus,
     adding
   } = useWorkbench()
   const location = useLocation()
   const navigate = useNavigate()
 
-  const [editingRepo, setEditingRepo] = useState<RepositoryRecord | null>(null)
+  const [editingRepoId, setEditingRepoId] = useState<string | null>(null)
+  const restoredRouteRef = useRef(false)
   const versionQuery = useQuery({
     queryKey: ['app-version'],
     queryFn: () => window.api.getAppVersion(),
     staleTime: Infinity
   })
 
-  const repositories = workbench?.repositories ?? []
+  const repositories = useMemo(() => workbench?.repositories ?? [], [workbench?.repositories])
+  const editingRepo = editingRepoId
+    ? (repositories.find((repo) => repo.id === editingRepoId) ?? null)
+    : null
 
   // 根据当前路径自动推导高亮菜单项
   const decodedPathname = decodeURIComponent(location.pathname)
@@ -71,14 +80,52 @@ function RootLayout(): React.JSX.Element {
             ? 'settings'
             : ''
 
+  // 启动时恢复上次停留的有效页面
+  useEffect(() => {
+    if (!workbench || restoredRouteRef.current) return
+    restoredRouteRef.current = true
+    if (decodedPathname !== '/') return
+
+    try {
+      const saved = localStorage.getItem(LAST_ROUTE_STORAGE_KEY)
+      if (!saved || saved === '/') return
+      if (saved === '/weekly-report' && repositories.length > 0) {
+        void navigate({ to: '/weekly-report', replace: true })
+        return
+      }
+      if (saved === '/settings') {
+        void navigate({ to: '/settings', replace: true })
+        return
+      }
+      if (saved.startsWith('/project/')) {
+        const repoId = saved.slice('/project/'.length)
+        if (repositories.some((repo) => repo.id === repoId)) {
+          void navigate({ to: '/project/$repoId', params: { repoId }, replace: true })
+        }
+      }
+    } catch {
+      // Ignore storage read errors in restricted environments.
+    }
+  }, [decodedPathname, navigate, repositories, workbench])
+
+  // 记录用户最近访问的有效页面
+  useEffect(() => {
+    if (!restoredRouteRef.current) return
+    try {
+      localStorage.setItem(LAST_ROUTE_STORAGE_KEY, decodedPathname)
+    } catch {
+      // Ignore storage write errors.
+    }
+  }, [decodedPathname])
+
   const handleRemoveRepo = (repo: RepositoryRecord): void => {
     modal.confirm({
       title: t('sidebar.removeConfirmTitle', {
         name: repo.name,
-        defaultValue: `移除「${repo.name}」？`
+        defaultValue: `移除“${repo.name}”？`
       }),
       content: t('sidebar.removeConfirmContent', {
-        defaultValue: '只会从 GitFeed 中移除，不会删除磁盘上的本地仓库。'
+        defaultValue: '仅从 GitFeed 中移除，不会删除磁盘上的本地 Git 仓库。'
       }),
       okText: t('common.remove', { defaultValue: '移除' }),
       cancelText: t('common.cancel', { defaultValue: '取消' }),
@@ -105,7 +152,7 @@ function RootLayout(): React.JSX.Element {
     {
       key: 'weekly-report',
       icon: <FileText size={16} />,
-      label: t('nav.weeklyReport', { defaultValue: '全仓周报整理' })
+      label: t('nav.weeklyReport', { defaultValue: '周报整理' })
     }
   ]
 
@@ -122,19 +169,39 @@ function RootLayout(): React.JSX.Element {
     ),
     label: (
       <div className="flex items-center justify-between group/repo w-full min-w-0 pr-0.5">
-        <span className="truncate flex-1 min-w-0" title={repo.name}>
+        <span
+          className={`truncate flex-1 min-w-0 ${repo.enabledForReport ? '' : 'opacity-60'}`}
+          title={repo.name}
+        >
           {repo.name}
         </span>
+        {!repo.enabledForReport && (
+          <Tooltip title={t('sidebar.excludedFromReport', { defaultValue: '未参与周报' })}>
+            <EyeOff
+              size={12}
+              className="shrink-0 ml-1 text-[var(--ant-color-text-quaternary)] group-hover/repo:hidden"
+            />
+          </Tooltip>
+        )}
         <Dropdown
           menu={{
             items: [
               {
-                key: 'edit',
-                icon: <Pencil size={13} />,
-                label: t('common.edit', { defaultValue: '编辑工程' }),
+                key: 'recheck',
+                icon: <RefreshCw size={14} />,
+                label: t('settings.recheck', { defaultValue: '重新检测' }),
                 onClick: (info) => {
                   info.domEvent.stopPropagation()
-                  setEditingRepo(repo)
+                  void checkRepoStatus(repo.id)
+                }
+              },
+              {
+                key: 'edit',
+                icon: <Pencil size={14} />,
+                label: t('common.edit', { defaultValue: '编辑项目' }),
+                onClick: (info) => {
+                  info.domEvent.stopPropagation()
+                  setEditingRepoId(repo.id)
                 }
               },
               {
@@ -142,9 +209,9 @@ function RootLayout(): React.JSX.Element {
               },
               {
                 key: 'remove',
-                icon: <Trash2 size={13} />,
+                icon: <Trash2 size={14} />,
                 danger: true,
-                label: t('common.remove', { defaultValue: '移除工程' }),
+                label: t('common.remove', { defaultValue: '移除项目' }),
                 onClick: (info) => {
                   info.domEvent.stopPropagation()
                   handleRemoveRepo(repo)
@@ -156,11 +223,10 @@ function RootLayout(): React.JSX.Element {
         >
           <Button
             type="text"
-            size="small"
-            icon={<MoreHorizontal size={14} />}
+            icon={<MoreHorizontal size={15} />}
             title={t('common.more', { defaultValue: '更多操作' })}
             onClick={(e) => e.stopPropagation()}
-            className="opacity-0 group-hover/repo:opacity-100 transition-opacity !h-6 !w-6 p-0 shrink-0 ml-1"
+            className="opacity-0 group-hover/repo:opacity-100 transition-opacity !h-7 !w-7 p-0 shrink-0 ml-1"
           />
         </Dropdown>
       </div>
@@ -184,15 +250,17 @@ function RootLayout(): React.JSX.Element {
           trigger={null}
           theme={isDark ? 'dark' : 'light'}
           style={{ background: 'var(--ant-color-bg-container)' }}
-          className="!border-r !border-[var(--ant-color-border-secondary)] flex h-full shrink-0 flex-col justify-between select-none"
+          className="relative z-20 !border-r !border-[var(--ant-color-border-secondary)] flex h-full shrink-0 flex-col justify-between select-none shadow-[2px_0_12px_rgba(0,0,0,0.06)] dark:shadow-[2px_0_12px_rgba(0,0,0,0.35)]"
         >
           <div className="flex h-full flex-col justify-between">
             {/* 顶部区域：主导航 + 本地工程列表 */}
             <div className="flex-1 overflow-y-auto overflow-x-hidden pt-3">
               <div className="flex items-center gap-2 px-4 pb-4">
-                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[var(--ant-color-primary)] text-sm font-bold text-white shadow-xs">
-                  GF
-                </div>
+                <img
+                  src={appIcon}
+                  alt="GitFeed"
+                  className="h-7 w-7 shrink-0 rounded-md shadow-xs"
+                />
                 <Typography.Text strong className="text-base tracking-tight">
                   GitFeed
                 </Typography.Text>
@@ -219,17 +287,16 @@ function RootLayout(): React.JSX.Element {
               {/* 本地工程列表小标题 */}
               <div className="flex items-center justify-between px-4 pb-1 pt-5">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ant-color-text-tertiary)]">
-                  {t('sidebar.title', { defaultValue: '本地工程' })}
+                  {t('sidebar.title', { defaultValue: '本地项目' })}
                 </span>
-                <Tooltip title={t('sidebar.addBtn', { defaultValue: '添加工程' })}>
+                <Tooltip title={t('sidebar.addBtn', { defaultValue: '添加项目' })}>
                   <Button
                     type="text"
-                    size="small"
-                    icon={<Plus size={13} />}
+                    icon={<Plus size={15} />}
                     loading={adding}
                     disabled={Boolean(workbenchError)}
                     onClick={addRepository}
-                    className="!h-5 !w-5 p-0 text-[var(--ant-color-text-tertiary)] hover:text-[var(--ant-color-primary)]"
+                    className="!h-7 !w-7 p-0 text-[var(--ant-color-text-tertiary)] hover:text-[var(--ant-color-primary)]"
                   />
                 </Tooltip>
               </div>
@@ -241,7 +308,7 @@ function RootLayout(): React.JSX.Element {
                     className="cursor-pointer px-3 py-2 text-xs text-[var(--ant-color-text-quaternary)] transition-colors hover:text-[var(--ant-color-primary)]"
                     onClick={workbenchError ? undefined : addRepository}
                   >
-                    {t('welcome.clickToAddRepo', { defaultValue: '+ 点击添加本地工程' })}
+                    {t('welcome.clickToAddRepo', { defaultValue: '+ 点击添加本地项目' })}
                   </div>
                 ) : (
                   <Menu
@@ -289,7 +356,7 @@ function RootLayout(): React.JSX.Element {
       {/* 本地工程编辑配置弹窗 */}
       <EditRepoModal
         open={Boolean(editingRepo)}
-        onClose={() => setEditingRepo(null)}
+        onClose={() => setEditingRepoId(null)}
         repo={editingRepo}
       />
     </Layout>

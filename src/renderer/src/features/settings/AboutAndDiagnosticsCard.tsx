@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Alert, App, Button, Card, Space, Tag, Typography } from 'antd'
 import {
   CheckCircle2,
@@ -10,16 +11,21 @@ import {
   XCircle
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import appIcon from '@renderer/assets/icon.svg'
 import { useGitStatus } from '@renderer/hooks/useWorkbench'
 import type { UpdateCheckResult } from '@shared/update'
 
 const GITHUB_PROJECT_URL = 'https://github.com/bosens-China/GitFeed'
-const APP_VERSION = 'v1.0.0'
 
 export function AboutAndDiagnosticsCard(): React.JSX.Element {
   const { t } = useTranslation()
   const { message } = App.useApp()
   const { status: gitStatus, isLoading: gitLoading, refetchStatus } = useGitStatus()
+  const versionQuery = useQuery({
+    queryKey: ['app-version'],
+    queryFn: () => window.api.getAppVersion(),
+    staleTime: Infinity
+  })
 
   const [isCheckingUpdate, setIsCheckingUpdate] = useState(false)
   const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null)
@@ -57,21 +63,23 @@ export function AboutAndDiagnosticsCard(): React.JSX.Element {
         <div className="flex flex-col gap-5">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-3.5">
-              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--ant-color-primary)] text-white font-bold text-lg shadow-sm select-none">
-                GF
-              </div>
+              <img
+                src={appIcon}
+                alt="GitFeed"
+                className="h-12 w-12 shrink-0 rounded-xl shadow-sm select-none"
+              />
               <div className="flex flex-col">
                 <Space size={8} align="center">
                   <Typography.Title level={5} className="!m-0">
                     GitFeed
                   </Typography.Title>
                   <Tag color="blue" bordered={false} className="font-mono text-xs m-0">
-                    {APP_VERSION}
+                    v{versionQuery.data ?? '—'}
                   </Tag>
                 </Space>
                 <Typography.Text type="secondary" className="text-xs mt-0.5">
                   {t('settings.appSubtitle', {
-                    defaultValue: '本地优先的跨工程 Git 周报与提交整理工具'
+                    defaultValue: '本地优先的跨项目 Git 周报与提交整理工具'
                   })}
                 </Typography.Text>
               </div>
@@ -101,19 +109,18 @@ export function AboutAndDiagnosticsCard(): React.JSX.Element {
             <Alert
               type="info"
               showIcon
-              message={
+              title={
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span>
                     {t('settings.updateAvailable', { version: updateResult.latestVersion })}
                   </span>
                   <Button
                     type="link"
-                    size="small"
                     className="h-auto p-0"
                     href={updateResult.releaseUrl}
                     target="_blank"
                     rel="noreferrer"
-                    icon={<ExternalLink size={13} />}
+                    icon={<ExternalLink size={14} />}
                   >
                     {t('settings.viewRelease', { defaultValue: '查看发布说明' })}
                   </Button>
@@ -137,7 +144,7 @@ export function AboutAndDiagnosticsCard(): React.JSX.Element {
               loading={gitLoading}
               onClick={() => refetchStatus()}
             >
-              {t('filterBar.refresh', { defaultValue: '重新检测' })}
+              {t('settings.recheck', { defaultValue: '重新检测' })}
             </Button>
           </div>
         }
@@ -147,7 +154,7 @@ export function AboutAndDiagnosticsCard(): React.JSX.Element {
             type="success"
             showIcon
             icon={<CheckCircle2 size={16} />}
-            message={
+            title={
               <div className="flex items-center gap-2">
                 <span className="font-semibold text-sm">
                   {t('settings.gitAvailable', { defaultValue: '本地 Git 环境就绪' })}
@@ -160,7 +167,7 @@ export function AboutAndDiagnosticsCard(): React.JSX.Element {
             description={
               <span className="text-xs text-[var(--ant-color-text-secondary)]">
                 {t('settings.gitDescOk', {
-                  defaultValue: 'Git 命令可正常调用，所有只读分析及多仓库提交检索功能运行正常。'
+                  defaultValue: 'Git 命令可正常调用，只读分析与提交检索功能运行正常。'
                 })}
               </span>
             }
@@ -170,7 +177,7 @@ export function AboutAndDiagnosticsCard(): React.JSX.Element {
             type="error"
             showIcon
             icon={<XCircle size={16} />}
-            message={t('errors.NO_GIT_BINARY', {
+            title={t('errors.NO_GIT_BINARY', {
               defaultValue: '未检测到系统 Git'
             })}
             description={
@@ -179,7 +186,7 @@ export function AboutAndDiagnosticsCard(): React.JSX.Element {
                   {gitStatus?.error ||
                     t('settings.gitNotFoundDesc', {
                       defaultValue:
-                        'GitFeed 需要系统已提供 Git 命令。应用只检测 Git 是否可用，不负责安装、升级或配置 Git。'
+                        'GitFeed 依赖系统环境中的 Git 命令，仅检测是否可用，不负责安装、升级或配置 Git。'
                     })}
                 </div>
               </div>

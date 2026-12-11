@@ -1,23 +1,30 @@
 import { collectAuthors, computeStats } from '@shared/commit-utils'
 import { computeHolidayActivityStats, filterRestDayCommits } from '@shared/holiday-calendar'
-import { useMemo, useState } from 'react'
-import { Alert, App, Button, Card, Empty, Input, Space, Spin, Tabs, Tag, Tooltip } from 'antd'
-import { Copy, FileText, GitCommit, RefreshCw, Search } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Alert, Button, Empty, Input, Spin, Tabs, Tag, Tooltip } from 'antd'
+import { FileText, GitCommit, RefreshCw, Search } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { buildCommitsWeeklyReportMarkdown } from '@shared/markdown'
 import {
-  authorKey,
-  defaultSelectedAuthorKeys,
+  type AuthorGroup,
   type CommitItem,
-  type TimeRangeState
+  type ProjectViewTab,
+  type RepositoryRecord,
+  type TimeRangeState,
+  type WeeklyReportLayout,
+  type WeeklyViewMemory
 } from '@shared/models'
+import {
+  buildAuthorFilterOptions,
+  defaultSelectedAuthorFilters,
+  matchesSelectedAuthorFilters
+} from '@shared/author-groups'
 import { resolveTimeRange } from '@shared/time-range'
 import { useWeeklyActivity, useWorkbench } from '@renderer/hooks/useWorkbench'
 import { useHolidayCalendar } from '@renderer/hooks/useHolidayCalendar'
 import { WeeklyChangesFeed } from './WeeklyChangesFeed'
+import { WeeklyReportPreviewCard } from './WeeklyReportPreviewCard'
 import { StatsHeader } from '../this-week/StatsHeader'
 import { RepositoryQueryErrors } from '../this-week/RepositoryQueryErrors'
-import { MarkdownReportPreview } from '../this-week/MarkdownReportPreview'
 import { ClosingMultiSelect } from '@renderer/components/ClosingMultiSelect'
 import { TimeRangeControl } from '@renderer/components/TimeRangeControl'
 import { WorkdayFilterControl } from '@renderer/components/WorkdayFilterControl'
@@ -26,12 +33,22 @@ interface WeeklyReportPageProps {
   onNavigateToThisWeek?: () => void
 }
 
-export function WeeklyReportPage({
+interface WeeklyReportContentProps {
+  enabledRepos: RepositoryRecord[]
+  authorGroups: AuthorGroup[]
+  initialMemory?: WeeklyViewMemory
+  saveWeeklyView: (memory: WeeklyViewMemory) => Promise<void>
+  onNavigateToThisWeek?: () => void
+}
+
+function WeeklyReportContent({
+  enabledRepos,
+  authorGroups,
+  initialMemory,
+  saveWeeklyView,
   onNavigateToThisWeek
-}: WeeklyReportPageProps = {}): React.JSX.Element {
+}: WeeklyReportContentProps): React.JSX.Element {
   const { t } = useTranslation()
-  const { message } = App.useApp()
-  const { state: workbench } = useWorkbench()
   const {
     calendar: holidayCalendar,
     isLoading: holidayLoading,
@@ -39,15 +56,77 @@ export function WeeklyReportPage({
   } = useHolidayCalendar()
   const holidaysReady = !holidayLoading && !holidayError
 
-  const [timeRange, setTimeRange] = useState<TimeRangeState>({ preset: 'thisWeek' })
-  const [selectedAuthors, setSelectedAuthors] = useState<string[] | null>(null)
+  const [timeRange, setTimeRange] = useState<TimeRangeState>(
+    () => initialMemory?.timeRange ?? { preset: 'week' }
+  )
+  const [selectedAuthors, setSelectedAuthors] = useState<string[] | null>(
+    () => initialMemory?.selectedAuthorKeys ?? null
+  )
+  const [selectedRepoIds, setSelectedRepoIds] = useState<string[] | null>(
+    () => initialMemory?.selectedRepoIds ?? null
+  )
   const [searchKeyword, setSearchKeyword] = useState<string>('')
-  const [onlyWorkdays, setOnlyWorkdays] = useState(true)
-  const [activeTabKey, setActiveTabKey] = useState<'report' | 'changes'>('report')
+  const [onlyWorkdays, setOnlyWorkdays] = useState<boolean>(
+    () => initialMemory?.onlyWorkdays ?? true
+  )
+  const [reportLayout, setReportLayout] = useState<WeeklyReportLayout>(
+    () => initialMemory?.reportLayout ?? 'timeline'
+  )
+  const [activeTabKey, setActiveTabKey] = useState<ProjectViewTab>(
+    () => initialMemory?.activeTabKey ?? 'report'
+  )
+  const saveWeeklyViewRef = useRef(saveWeeklyView)
+  const hasMountedRef = useRef(false)
 
-  const { data: activityData, isFetching, isLoading, refetch, error } = useWeeklyActivity(timeRange)
+  useEffect(() => {
+    saveWeeklyViewRef.current = saveWeeklyView
+  }, [saveWeeklyView])
+
+  useEffect(() => {
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true
+      return
+    }
+    const timer = window.setTimeout(() => {
+      void saveWeeklyViewRef.current({
+        timeRange,
+        selectedAuthorKeys: selectedAuthors,
+        selectedRepoIds,
+        onlyWorkdays,
+        reportLayout,
+        activeTabKey
+      })
+    }, 250)
+    return () => window.clearTimeout(timer)
+  }, [activeTabKey, onlyWorkdays, reportLayout, selectedAuthors, selectedRepoIds, timeRange])
+
+  const {
+    data: activityData,
+    isFetching,
+    isLoading,
+    refetch,
+    error
+  } = useWeeklyActivity(timeRange, undefined, undefined, undefined, enabledRepos.length > 0)
 
   const reportTimeRange = activityData?.timeRange ?? resolveTimeRange(timeRange)
+
+  const repoOptions = useMemo(() => {
+    const duplicateNames = new Set(
+      enabledRepos
+        .map((repo) => repo.name)
+        .filter((name, index, list) => list.indexOf(name) !== index)
+    )
+    return enabledRepos.map((repo) => ({
+      label: duplicateNames.has(repo.name) ? `${repo.name} (${repo.path})` : repo.name,
+      value: repo.id
+    }))
+  }, [enabledRepos])
+
+  const effectiveSelectedRepoIds = useMemo(() => {
+    if (!selectedRepoIds || selectedRepoIds.length === 0) return []
+    const enabledIdSet = new Set(enabledRepos.map((repo) => repo.id))
+    return selectedRepoIds.filter((id) => enabledIdSet.has(id))
+  }, [enabledRepos, selectedRepoIds])
 
   const availableAuthors = useMemo(
     () => collectAuthors(activityData?.allCommits ?? []).filter((author) => author.name),
@@ -56,25 +135,33 @@ export function WeeklyReportPage({
 
   const authorOptions = useMemo(
     () =>
-      availableAuthors.map((author) => ({
-        label: author.email ? `${author.name} <${author.email}>` : author.name,
-        value: authorKey(author)
-      })),
-    [availableAuthors]
+      buildAuthorFilterOptions(availableAuthors, authorGroups, selectedAuthors, {
+        groups: t('filterBar.authorGroupsSection', { defaultValue: '角色分组' }),
+        ungrouped: t('filterBar.ungroupedAuthorsSection', { defaultValue: '未分组作者' })
+      }),
+    [authorGroups, availableAuthors, selectedAuthors, t]
   )
 
   const effectiveSelectedAuthors = useMemo(
-    () =>
-      selectedAuthors ?? defaultSelectedAuthorKeys(availableAuthors, workbench?.myIdentities ?? []),
-    [availableAuthors, selectedAuthors, workbench?.myIdentities]
+    () => selectedAuthors ?? defaultSelectedAuthorFilters(authorGroups),
+    [authorGroups, selectedAuthors]
   )
 
   const matchingCommits = useMemo((): CommitItem[] => {
     const allCommits = activityData?.allCommits ?? []
     return allCommits.filter((c) => {
       if (
-        effectiveSelectedAuthors.length > 0 &&
-        !effectiveSelectedAuthors.includes(authorKey({ name: c.authorName, email: c.authorEmail }))
+        effectiveSelectedRepoIds.length > 0 &&
+        (!c.repoId || !effectiveSelectedRepoIds.includes(c.repoId))
+      ) {
+        return false
+      }
+      if (
+        !matchesSelectedAuthorFilters(
+          { name: c.authorName, email: c.authorEmail },
+          effectiveSelectedAuthors,
+          authorGroups
+        )
       ) {
         return false
       }
@@ -86,7 +173,13 @@ export function WeeklyReportPage({
         (c.repoName && c.repoName.toLowerCase().includes(kw))
       )
     })
-  }, [activityData?.allCommits, effectiveSelectedAuthors, searchKeyword])
+  }, [
+    activityData?.allCommits,
+    authorGroups,
+    effectiveSelectedAuthors,
+    effectiveSelectedRepoIds,
+    searchKeyword
+  ])
 
   const filteredCommits = useMemo(
     () =>
@@ -96,35 +189,6 @@ export function WeeklyReportPage({
     [holidayCalendar, holidaysReady, matchingCommits, onlyWorkdays]
   )
 
-  const enabledRepos = useMemo(
-    () => (workbench?.repositories ?? []).filter((r) => r.enabledForReport),
-    [workbench?.repositories]
-  )
-
-  const markdownText = useMemo(() => {
-    return buildCommitsWeeklyReportMarkdown(filteredCommits, {
-      title: '全仓工作周报',
-      timeRangeLabel: reportTimeRange.label,
-      showRepo: true,
-      holidayCalendar: holidaysReady ? holidayCalendar : undefined
-    })
-  }, [filteredCommits, reportTimeRange.label, holidayCalendar, holidaysReady])
-
-  const handleCopyMarkdown = async (): Promise<void> => {
-    if (!markdownText.trim()) {
-      message.info(t('weeklyReport.copyEmptyWarning', { defaultValue: '周报内容为空，无法复制' }))
-      return
-    }
-    try {
-      await navigator.clipboard.writeText(markdownText)
-      message.success(
-        t('workbench.copySuccess', { defaultValue: '已成功复制全仓周报 Markdown 到剪贴板。' })
-      )
-    } catch {
-      message.error(t('workbench.copyFailed', { defaultValue: '复制失败' }))
-    }
-  }
-
   const filteredStats = useMemo(() => computeStats(filteredCommits), [filteredCommits])
   const holidayStats = useMemo(
     () =>
@@ -132,25 +196,31 @@ export function WeeklyReportPage({
     [filteredCommits, holidayCalendar, holidaysReady]
   )
 
+  const visibleRepoCount =
+    effectiveSelectedRepoIds.length > 0 ? effectiveSelectedRepoIds.length : enabledRepos.length
+
   return (
     <div className="flex h-full flex-col overflow-hidden bg-[var(--ant-color-bg-layout)]">
       {/* 顶部工具栏 */}
-      <div className="flex shrink-0 flex-col gap-3 border-b border-[var(--ant-color-border-secondary)] bg-[var(--ant-color-bg-container)] px-6 py-3.5">
+      <div className="relative z-10 flex shrink-0 flex-col gap-3 border-b border-[var(--ant-color-border-secondary)] bg-[var(--ant-color-bg-container)] px-6 py-3.5 shadow-[0_2px_8px_rgba(0,0,0,0.05)] dark:shadow-[0_2px_10px_rgba(0,0,0,0.3)]">
         {/* 第一行：视图标题与主动作 */}
         <div className="flex min-h-[32px] items-center justify-between gap-4">
           <div className="flex items-center gap-2.5">
             <FileText size={18} className="text-[var(--ant-color-primary)] shrink-0" />
             <span className="text-base font-semibold text-[var(--ant-color-text)]">
-              {t('nav.weeklyReport', { defaultValue: '全仓周报整理' })}
+              {t('nav.weeklyReport', { defaultValue: '周报整理' })}
             </span>
             <Tooltip
               title={t('weeklyReport.activeRepoCountTooltip', {
-                count: enabledRepos.length,
-                defaultValue: `当前有 ${enabledRepos.length} 个工程参与周报`
+                count: visibleRepoCount,
+                defaultValue: `当前有 ${visibleRepoCount} 个项目参与周报`
               })}
             >
               <Tag color="blue" bordered={false} className="m-0 cursor-default font-mono text-xs">
-                {enabledRepos.length} {t('stats.activeRepos', { defaultValue: '个工程' })}
+                {t('stats.repoCountLabel', {
+                  count: visibleRepoCount,
+                  defaultValue: `${visibleRepoCount} 个项目`
+                })}
               </Tag>
             </Tooltip>
           </div>
@@ -183,20 +253,35 @@ export function WeeklyReportPage({
               hiddenCount={matchingCommits.length - filteredCommits.length}
               onChange={setOnlyWorkdays}
             />
+            {enabledRepos.length > 1 && (
+              <ClosingMultiSelect
+                allowClear
+                maxTagCount="responsive"
+                className="w-48 max-w-full"
+                placeholder={t('filterBar.filterRepos', { defaultValue: '全部参与项目' })}
+                value={effectiveSelectedRepoIds}
+                options={repoOptions}
+                onChange={(ids) => setSelectedRepoIds(ids.length > 0 ? ids : null)}
+              />
+            )}
             <ClosingMultiSelect
               allowClear
               maxTagCount="responsive"
-              className="w-48 max-w-full"
-              placeholder={t('filterBar.filterAuthors', { defaultValue: '全部作者' })}
+              className="w-52 max-w-full"
+              placeholder={
+                authorGroups.length > 0
+                  ? t('filterBar.filterAuthorsOrGroups', { defaultValue: '全部分组或作者' })
+                  : t('filterBar.filterAuthors', { defaultValue: '全部作者' })
+              }
               value={effectiveSelectedAuthors}
               options={authorOptions}
               onChange={setSelectedAuthors}
-              loading={isLoading}
+              loading={isFetching}
               notFoundContent={t('filterBar.noAuthors', { defaultValue: '当前范围暂无作者' })}
             />
 
             <Input
-              placeholder={t('thisWeek.searchPlaceholder', { defaultValue: '搜索提交信息…' })}
+              placeholder={t('thisWeek.searchPlaceholder', { defaultValue: '搜索提交信息……' })}
               prefix={<Search size={14} className="text-[var(--ant-color-text-quaternary)]" />}
               value={searchKeyword}
               onChange={(e) => setSearchKeyword(e.target.value)}
@@ -213,7 +298,8 @@ export function WeeklyReportPage({
           <Empty
             className="mt-16"
             description={t('thisWeek.noEnabledRepos', {
-              defaultValue: '暂无启用的本地工程。请前往「设置」添加本地 Git 仓库并勾选参与周报。'
+              defaultValue:
+                '暂无参与周报的本地项目。请前往“项目概览”添加本地 Git 仓库并开启“参与周报”。'
             })}
           >
             {onNavigateToThisWeek && (
@@ -230,22 +316,22 @@ export function WeeklyReportPage({
                 type="error"
                 showIcon
                 className="mb-4"
-                message={t('workbench.loadFailed', { defaultValue: '获取提交数据失败' })}
+                title={t('workbench.loadFailed', { defaultValue: '获取提交数据失败' })}
                 description={error.message}
               />
             )}
             {holidayError && (
-              <Alert type="warning" showIcon className="mb-4" message={t('holidays.loadFailed')} />
+              <Alert type="warning" showIcon className="mb-4" title={t('holidays.loadFailed')} />
             )}
 
             {isLoading ? (
               <div className="flex items-center justify-center p-12">
-                <Spin tip={t('workbench.readingData', { defaultValue: '读取 Git 数据中…' })} />
+                <Spin tip={t('workbench.readingData', { defaultValue: '正在读取 Git 数据……' })} />
               </div>
             ) : (
               <Tabs
                 activeKey={activeTabKey}
-                onChange={(key) => setActiveTabKey(key as 'report' | 'changes')}
+                onChange={(key) => setActiveTabKey(key as ProjectViewTab)}
                 className="mt-1"
                 items={[
                   {
@@ -253,53 +339,17 @@ export function WeeklyReportPage({
                     label: (
                       <span className="flex items-center gap-1.5 font-medium">
                         <FileText size={15} />
-                        {t('thisWeek.tabReport', { defaultValue: '全仓周报' })}
+                        {t('thisWeek.tabReport', { defaultValue: '周报' })}
                       </span>
                     ),
                     children: (
-                      <Card
-                        variant="outlined"
-                        className="shadow-xs bg-[var(--ant-color-bg-container)] mt-2"
-                        title={
-                          <div className="flex flex-wrap items-center justify-between gap-3 py-1">
-                            <Space size={8}>
-                              <FileText size={16} className="text-[var(--ant-color-primary)]" />
-                              <span className="font-semibold text-sm">
-                                {t('weeklyReport.fullReportTitle', {
-                                  defaultValue: '全仓工作周报'
-                                })}
-                              </span>
-                            </Space>
-
-                            <Button
-                              type="primary"
-                              icon={<Copy size={14} />}
-                              disabled={filteredCommits.length === 0}
-                              onClick={() => void handleCopyMarkdown()}
-                            >
-                              {t('weeklyReport.copyWeeklyReport', {
-                                defaultValue: '复制周报 Markdown'
-                              })}
-                            </Button>
-                          </div>
-                        }
-                      >
-                        <div className="min-h-[360px] rounded border border-[var(--ant-color-border-secondary)] bg-[var(--ant-color-bg-container)]">
-                          <MarkdownReportPreview
-                            markdown={buildCommitsWeeklyReportMarkdown(filteredCommits, {
-                              title: '全仓工作周报',
-                              timeRangeLabel: reportTimeRange.label,
-                              showRepo: true,
-                              linkCommits: true,
-                              holidayCalendar: holidaysReady ? holidayCalendar : undefined
-                            })}
-                            commits={filteredCommits}
-                            emptyDescription={t('weeklyReport.emptyMarkdown', {
-                              defaultValue: '暂无周报内容'
-                            })}
-                          />
-                        </div>
-                      </Card>
+                      <WeeklyReportPreviewCard
+                        commits={filteredCommits}
+                        timeRangeLabel={reportTimeRange.label}
+                        layout={reportLayout}
+                        onLayoutChange={setReportLayout}
+                        holidayCalendar={holidaysReady ? holidayCalendar : undefined}
+                      />
                     )
                   },
                   {
@@ -341,5 +391,34 @@ export function WeeklyReportPage({
         )}
       </div>
     </div>
+  )
+}
+
+export function WeeklyReportPage({
+  onNavigateToThisWeek
+}: WeeklyReportPageProps = {}): React.JSX.Element {
+  const { state: workbench, isLoading, saveWeeklyView } = useWorkbench()
+
+  const enabledRepos = useMemo(
+    () => (workbench?.repositories ?? []).filter((repo) => repo.enabledForReport),
+    [workbench?.repositories]
+  )
+
+  if (isLoading || !workbench) {
+    return (
+      <div className="flex h-full items-center justify-center bg-[var(--ant-color-bg-layout)]">
+        <Spin size="large" />
+      </div>
+    )
+  }
+
+  return (
+    <WeeklyReportContent
+      enabledRepos={enabledRepos}
+      authorGroups={workbench.authorGroups}
+      initialMemory={workbench.weeklyViewMemory}
+      saveWeeklyView={saveWeeklyView}
+      onNavigateToThisWeek={onNavigateToThisWeek}
+    />
   )
 }

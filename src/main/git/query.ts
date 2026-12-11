@@ -44,7 +44,7 @@ export async function diagnoseRepository(repoPath: string): Promise<{
         status: 'not_git',
         branches: [],
         headBranch: null,
-        error: '所选路径不是有效 Git 仓库'
+        error: '所选目录不是有效的 Git 仓库'
       }
     }
 
@@ -110,13 +110,12 @@ export async function discoverRepoAuthors(repoPath: string): Promise<AuthorIdent
 
 export async function queryMultiRepoCommits(options: {
   repos: RepositoryRecord[]
-  myIdentities: AuthorIdentity[]
   timeRangeState: TimeRangeState
   includeMerge: boolean
   branchOverride?: RepositoryBranchOverride
   repoId?: string
 }): Promise<MultiRepoWeeklyQueryResult> {
-  const { repos, myIdentities, timeRangeState, includeMerge, branchOverride, repoId } = options
+  const { repos, timeRangeState, includeMerge, branchOverride, repoId } = options
   const timeRange = resolveTimeRange(timeRangeState)
   const endExclusive = timeRangeState.preset !== 'custom'
   const rangeEnd = endExclusive ? new Date(timeRange.end.getTime() - 1) : timeRange.end
@@ -158,7 +157,7 @@ export async function queryMultiRepoCommits(options: {
           resolvedBranches: [],
           commits: [],
           stats: { commitCount: 0, additions: 0, deletions: 0, changedFiles: 0 },
-          error: '所选本地分支已不存在，请重新检测仓库。'
+          error: '所选本地分支已不存在，请重新检测仓库'
         })
         continue
       }
@@ -201,7 +200,6 @@ export async function queryMultiRepoCommits(options: {
         start: timeRange.start,
         end: rangeEnd,
         includeMerge,
-        identities: myIdentities,
         repoId: repo.id,
         repoName: repo.name
       })

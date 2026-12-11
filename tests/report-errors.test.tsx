@@ -43,7 +43,7 @@ it('does not report healthy or empty repositories as failures', () => {
 })
 
 it('keeps per-project and full-report query caches separate', () => {
-  const range = { preset: 'thisWeek' as const }
+  const range = { preset: 'week' as const }
   const all = weeklyActivityKey(range)
   const first = weeklyActivityKey(range, undefined, undefined, 'first')
   const second = weeklyActivityKey(range, undefined, undefined, 'second')

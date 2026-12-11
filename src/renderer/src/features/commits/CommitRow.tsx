@@ -68,7 +68,7 @@ export function CommitRow({
           {showRepo && (
             <Tag bordered={false} className="m-0 flex items-center gap-1 text-[11px]">
               <FolderGit2 size={11} />
-              {commit.repoName || '其他工程'}
+              {commit.repoName || t('commitList.otherRepo', { defaultValue: '其他项目' })}
             </Tag>
           )}
           <Tag

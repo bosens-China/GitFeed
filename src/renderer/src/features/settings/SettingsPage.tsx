@@ -1,18 +1,17 @@
 import { useState } from 'react'
 import { Spin, Tabs, Tag } from 'antd'
-import { FolderGit2, Info, Settings, Sliders, UserCheck } from 'lucide-react'
+import { Info, Settings, Sliders, Users } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useWorkbench } from '@renderer/hooks/useWorkbench'
 import { AboutAndDiagnosticsCard } from './AboutAndDiagnosticsCard'
+import { AuthorGroupsCard } from './AuthorGroupsCard'
 import { GeneralPreferencesCard } from './GeneralPreferencesCard'
 import { HolidayPreferencesCard } from './HolidayPreferencesCard'
-import { IdentityManagementCard } from './IdentityManagementCard'
-import { RepoManagementCard } from './RepoManagementCard'
 
 export function SettingsPage(): React.JSX.Element {
   const { t } = useTranslation()
   const { state: workbench, isLoading } = useWorkbench()
-  const [activeTabKey, setActiveTabKey] = useState<string>('repos')
+  const [activeTabKey, setActiveTabKey] = useState<string>('groups')
 
   if (isLoading || !workbench) {
     return (
@@ -24,32 +23,19 @@ export function SettingsPage(): React.JSX.Element {
 
   const tabItems = [
     {
-      key: 'repos',
+      key: 'groups',
       label: (
         <span className="flex items-center gap-2 font-medium">
-          <FolderGit2 size={16} />
-          {t('settings.tabs.repos', { defaultValue: '本地工程' })}
-          <Tag bordered={false} className="ml-0.5 font-mono text-xs">
-            {workbench.repositories.length}
-          </Tag>
-        </span>
-      ),
-      children: <RepoManagementCard repositories={workbench.repositories} />
-    },
-    {
-      key: 'identities',
-      label: (
-        <span className="flex items-center gap-2 font-medium">
-          <UserCheck size={16} />
-          {t('settings.tabs.identities', { defaultValue: '我的身份' })}
-          {workbench.myIdentities.length > 0 && (
+          <Users size={16} />
+          {t('settings.tabs.authorGroups', { defaultValue: '角色分组' })}
+          {workbench.authorGroups.length > 0 && (
             <Tag bordered={false} color="blue" className="ml-0.5 font-mono text-xs">
-              {workbench.myIdentities.length}
+              {workbench.authorGroups.length}
             </Tag>
           )}
         </span>
       ),
-      children: <IdentityManagementCard myIdentities={workbench.myIdentities} />
+      children: <AuthorGroupsCard authorGroups={workbench.authorGroups} />
     },
     {
       key: 'preferences',
@@ -81,7 +67,7 @@ export function SettingsPage(): React.JSX.Element {
   return (
     <div className="flex h-full flex-col overflow-hidden bg-[var(--ant-color-bg-layout)]">
       {/* 顶部统一 Header */}
-      <div className="flex min-h-[60px] shrink-0 items-center justify-between gap-4 border-b border-[var(--ant-color-border-secondary)] bg-[var(--ant-color-bg-container)] px-6 py-3.5">
+      <div className="relative z-10 flex min-h-[60px] shrink-0 items-center justify-between gap-4 border-b border-[var(--ant-color-border-secondary)] bg-[var(--ant-color-bg-container)] px-6 py-3.5 shadow-[0_2px_8px_rgba(0,0,0,0.05)] dark:shadow-[0_2px_10px_rgba(0,0,0,0.3)]">
         <div className="flex items-center gap-2.5">
           <Settings size={18} className="text-[var(--ant-color-primary)] shrink-0" />
           <span className="text-base font-semibold text-[var(--ant-color-text)]">

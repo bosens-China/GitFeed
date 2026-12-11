@@ -63,7 +63,10 @@ export function AggregatedCommitFeed({
               </span>
               <HolidayDateTag date={group.dayKey} calendar={holidayCalendar} />
               <Tag bordered={false} className="m-0 font-mono text-xs">
-                {group.commits.length} {t('stats.commits', { defaultValue: '次提交' })}
+                {t('stats.commitCountLabel', {
+                  count: group.commits.length,
+                  defaultValue: `${group.commits.length} 次提交`
+                })}
               </Tag>
             </div>
 

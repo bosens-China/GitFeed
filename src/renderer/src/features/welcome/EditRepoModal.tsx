@@ -1,7 +1,8 @@
 import { useEffect } from 'react'
-import { App, Form, Input, Modal, Select, Switch } from 'antd'
+import { App, Form, Input, Modal, Switch } from 'antd'
 import { useTranslation } from 'react-i18next'
 import type { RepositoryRecord } from '@shared/models'
+import { ClosingMultiSelect } from '@renderer/components/ClosingMultiSelect'
 import { useWorkbench } from '@renderer/hooks/useWorkbench'
 
 interface EditRepoModalProps {
@@ -15,6 +16,10 @@ export function EditRepoModal({ open, onClose, repo }: EditRepoModalProps): Reac
   const { message } = App.useApp()
   const { updateRepo } = useWorkbench()
   const [form] = Form.useForm()
+
+  const branchOptions = Array.from(
+    new Set([...(repo?.availableBranches ?? []), ...(repo?.selectedBranches ?? [])])
+  ).map((branch) => ({ label: branch, value: branch }))
 
   useEffect(() => {
     if (repo && open) {
@@ -35,7 +40,7 @@ export function EditRepoModal({ open, onClose, repo }: EditRepoModalProps): Reac
         enabledForReport: values.enabledForReport,
         selectedBranches: values.selectedBranches
       })
-      message.success(t('settings.updateSuccess', { defaultValue: '工程配置已更新' }))
+      message.success(t('settings.updateSuccess', { defaultValue: '项目配置已更新' }))
       onClose()
     } catch {
       // Form validation error
@@ -45,10 +50,10 @@ export function EditRepoModal({ open, onClose, repo }: EditRepoModalProps): Reac
   return (
     <Modal
       open={open}
-      destroyOnClose
+      destroyOnHidden
       title={t('settings.editRepoTitle', {
         name: repo?.name,
-        defaultValue: `编辑工程：${repo?.name || ''}`
+        defaultValue: `编辑项目：${repo?.name || ''}`
       })}
       onOk={() => void handleOk()}
       onCancel={onClose}
@@ -58,15 +63,15 @@ export function EditRepoModal({ open, onClose, repo }: EditRepoModalProps): Reac
       <Form form={form} layout="vertical" className="mt-4">
         <Form.Item
           name="name"
-          label={t('settings.repoName', { defaultValue: '工程显示名称' })}
+          label={t('settings.repoName', { defaultValue: '项目名称' })}
           rules={[
             {
               required: true,
-              message: t('settings.repoNameRequired', { defaultValue: '请输入工程名称' })
+              message: t('settings.repoNameRequired', { defaultValue: '请输入项目名称' })
             }
           ]}
         >
-          <Input placeholder="工程名称" />
+          <Input placeholder={t('settings.repoName', { defaultValue: '项目名称' })} />
         </Form.Item>
 
         <Form.Item
@@ -81,12 +86,12 @@ export function EditRepoModal({ open, onClose, repo }: EditRepoModalProps): Reac
           name="selectedBranches"
           label={t('settings.branchesTracked', { defaultValue: '分析分支' })}
           tooltip={t('settings.branchesTooltip', {
-            defaultValue: '输入或选择需要统计和分析的分支，默认为主分支'
+            defaultValue: '选择需要统计和分析的本地分支，留空时使用默认分支'
           })}
         >
-          <Select
-            mode="tags"
-            placeholder={t('settings.branchesPlaceholder', { defaultValue: '主分支' })}
+          <ClosingMultiSelect
+            placeholder={t('settings.branchesPlaceholder', { defaultValue: '默认分支' })}
+            options={branchOptions}
             className="w-full"
           />
         </Form.Item>

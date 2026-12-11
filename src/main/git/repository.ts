@@ -1,6 +1,8 @@
 import path from 'node:path'
 import fs from 'node:fs/promises'
+import os from 'node:os'
 import { resolveBranchFallback } from '@shared/branch'
+import type { AuthorIdentity } from '@shared/models'
 import { GitCommandError, runGit, runGitLines } from './run'
 
 export { resolveBranchFallback }
@@ -67,4 +69,20 @@ export async function getHeadState(
 
 export function repositoryDisplayName(repoPath: string): string {
   return path.basename(repoPath)
+}
+
+export async function readDefaultGitIdentity(): Promise<AuthorIdentity | null> {
+  try {
+    const cwd = os.homedir()
+    const [nameResult, emailResult] = await Promise.all([
+      runGit(cwd, ['config', '--global', '--get', 'user.name'], { reject: false }),
+      runGit(cwd, ['config', '--global', '--get', 'user.email'], { reject: false })
+    ])
+    const name = nameResult.exitCode === 0 ? nameResult.stdout.trim() : ''
+    const email = emailResult.exitCode === 0 ? emailResult.stdout.trim() : ''
+    if (!name && !email) return null
+    return { name: name || email, email }
+  } catch {
+    return null
+  }
 }

@@ -1,27 +1,53 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { app } from 'electron'
+import { pruneDeletedAuthorGroupKeys } from '@shared/author-groups'
 import {
+  type AuthorGroup,
   type AuthorIdentity,
   type ProjectViewMemory,
   type RepositoryRecord,
   type RepositoryUpdate,
+  type WeeklyViewMemory,
   type WorkbenchState
 } from '@shared/models'
+import { normalizeTimeRangeState } from '@shared/time-range'
+import { readDefaultGitIdentity } from '../git/repository'
 
-const STORE_VERSION = 3 as const
+const STORE_VERSION = 4 as const
+const DEFAULT_GROUP_ID = 'default-me'
+const DEFAULT_GROUP_NAME = '我'
 let mutationQueue: Promise<void> = Promise.resolve()
 
 function storePath(): string {
   return path.join(app.getPath('userData'), 'workbench.json')
 }
 
-function emptyState(): WorkbenchState {
+/** 优先沿用 v3 配置中的 myIdentities，没有时才读取系统全局 Git 身份。 */
+async function createDefaultAuthorGroups(
+  legacyIdentities: AuthorIdentity[] = []
+): Promise<AuthorGroup[]> {
+  let members = legacyIdentities
+  if (members.length === 0) {
+    const identity = await readDefaultGitIdentity()
+    members = identity ? [identity] : []
+  }
+  return [
+    {
+      id: DEFAULT_GROUP_ID,
+      name: DEFAULT_GROUP_NAME,
+      members,
+      isDefault: true
+    }
+  ]
+}
+
+async function emptyState(): Promise<WorkbenchState> {
   return {
     version: STORE_VERSION,
     repositories: [],
     activeRepositoryId: null,
-    myIdentities: [],
+    authorGroups: await createDefaultAuthorGroups(),
     includeMergeDefault: false
   }
 }
@@ -61,16 +87,67 @@ export async function readWorkbenchState(): Promise<WorkbenchState> {
     ? parsed.activeRepositoryId
     : (repositories[0]?.id ?? null)
 
-  const myIdentities = Array.isArray(parsed.myIdentities) ? parsed.myIdentities : []
+  const authorGroups = Array.isArray(parsed.authorGroups)
+    ? normalizeAuthorGroups(parsed.authorGroups)
+    : await createDefaultAuthorGroups(
+        normalizeLegacyIdentities((parsed as { myIdentities?: unknown }).myIdentities)
+      )
   const includeMergeDefault = Boolean(parsed.includeMergeDefault)
 
   return {
     version: STORE_VERSION,
     repositories,
     activeRepositoryId,
-    myIdentities,
-    includeMergeDefault
+    authorGroups,
+    includeMergeDefault,
+    weeklyViewMemory: normalizeWeeklyViewMemory(parsed.weeklyViewMemory)
   }
+}
+
+function normalizeAuthorIdentity(value: unknown): AuthorIdentity | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const item = value as Partial<AuthorIdentity>
+  if (typeof item.name !== 'string' || typeof item.email !== 'string') return null
+  const name = item.name.trim().slice(0, 200)
+  const email = item.email.trim().slice(0, 320)
+  if (!name && !email) return null
+  return { name: name || email, email }
+}
+
+function normalizeLegacyIdentities(value: unknown): AuthorIdentity[] {
+  if (!Array.isArray(value)) return []
+  return value
+    .map(normalizeAuthorIdentity)
+    .filter((member): member is AuthorIdentity => member !== null)
+    .slice(0, 100)
+}
+
+function normalizeAuthorGroups(rawGroups: unknown[]): AuthorGroup[] {
+  const seenIds = new Set<string>()
+  const groups: AuthorGroup[] = []
+  for (const item of rawGroups) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue
+    const group = item as Partial<AuthorGroup>
+    if (typeof group.id !== 'string' || typeof group.name !== 'string') continue
+    const id = group.id.trim().slice(0, 100)
+    const name = group.name.trim().slice(0, 100)
+    if (!id || !name || seenIds.has(id)) continue
+    seenIds.add(id)
+    const members = Array.isArray(group.members)
+      ? group.members
+          .map(normalizeAuthorIdentity)
+          .filter((member): member is AuthorIdentity => member !== null)
+          .slice(0, 100)
+      : []
+    groups.push({
+      id,
+      name,
+      members,
+      isDefault: Boolean(group.isDefault)
+    })
+    if (groups.length >= 50) break
+  }
+  return groups
 }
 
 function normalizeRepository(
@@ -81,11 +158,11 @@ function normalizeRepository(
     filters?: { branch?: string | null }
   }
 ): RepositoryRecord {
-  const defaultBranch = repo.filters?.branch ?? null
+  const legacyBranch = repo.filters?.branch ?? null
   const selectedBranches = Array.isArray(repo.selectedBranches)
     ? repo.selectedBranches
-    : defaultBranch
-      ? [defaultBranch]
+    : legacyBranch
+      ? [legacyBranch]
       : []
 
   return {
@@ -104,44 +181,45 @@ function normalizeRepository(
   }
 }
 
+function normalizeNullableStringList(value: unknown, maxItemLength: number): string[] | null {
+  if (value === null || value === undefined) return null
+  if (!Array.isArray(value)) return null
+  return value
+    .filter((item): item is string => typeof item === 'string' && item.length <= maxItemLength)
+    .slice(0, 100)
+}
+
 function normalizeProjectViewMemory(value: unknown): ProjectViewMemory | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
   const memory = value as Partial<ProjectViewMemory>
-  const rawTimeRange = memory.timeRange
-  const presets = new Set(['thisWeek', 'lastWeek', 'thisMonth', 'lastMonth', 'custom'])
-  if (
-    !rawTimeRange ||
-    typeof rawTimeRange !== 'object' ||
-    !presets.has(rawTimeRange.preset) ||
-    (rawTimeRange.preset === 'custom' &&
-      (typeof rawTimeRange.customStart !== 'string' || typeof rawTimeRange.customEnd !== 'string'))
-  ) {
-    return undefined
-  }
-
-  const timeRange =
-    rawTimeRange.preset === 'custom'
-      ? {
-          preset: 'custom' as const,
-          customStart: rawTimeRange.customStart,
-          customEnd: rawTimeRange.customEnd
-        }
-      : { preset: rawTimeRange.preset }
+  const timeRange = normalizeTimeRangeState(memory.timeRange)
+  if (!timeRange) return undefined
 
   return {
-    timeRange: timeRange as ProjectViewMemory['timeRange'],
-    selectedAuthorKeys: Array.isArray(memory.selectedAuthorKeys)
-      ? memory.selectedAuthorKeys
-          .filter((item): item is string => typeof item === 'string' && item.length <= 600)
-          .slice(0, 100)
-      : [],
-    searchKeyword:
-      typeof memory.searchKeyword === 'string' ? memory.searchKeyword.slice(0, 1000) : '',
+    timeRange,
+    selectedAuthorKeys: normalizeNullableStringList(memory.selectedAuthorKeys, 600),
+    onlyWorkdays: typeof memory.onlyWorkdays === 'boolean' ? memory.onlyWorkdays : true,
     activeTabKey: memory.activeTabKey === 'changes' ? 'changes' : 'report',
     analysisBranch:
       typeof memory.analysisBranch === 'string' && memory.analysisBranch.length <= 255
         ? memory.analysisBranch
         : null
+  }
+}
+
+function normalizeWeeklyViewMemory(value: unknown): WeeklyViewMemory | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const memory = value as Partial<WeeklyViewMemory>
+  const timeRange = normalizeTimeRangeState(memory.timeRange)
+  if (!timeRange) return undefined
+
+  return {
+    timeRange,
+    selectedAuthorKeys: normalizeNullableStringList(memory.selectedAuthorKeys, 600),
+    selectedRepoIds: normalizeNullableStringList(memory.selectedRepoIds, 4096),
+    onlyWorkdays: typeof memory.onlyWorkdays === 'boolean' ? memory.onlyWorkdays : true,
+    reportLayout: memory.reportLayout === 'project' ? 'project' : 'timeline',
+    activeTabKey: memory.activeTabKey === 'changes' ? 'changes' : 'report'
   }
 }
 
@@ -183,6 +261,10 @@ export async function removeRepositoryRecord(id: string): Promise<WorkbenchState
     if (state.activeRepositoryId === id) {
       state.activeRepositoryId = state.repositories[0]?.id ?? null
     }
+    if (state.weeklyViewMemory?.selectedRepoIds) {
+      const remaining = state.weeklyViewMemory.selectedRepoIds.filter((repoId) => repoId !== id)
+      state.weeklyViewMemory.selectedRepoIds = remaining.length > 0 ? remaining : null
+    }
   })
 }
 
@@ -205,9 +287,23 @@ export async function updateRepositoryRecord(
   })
 }
 
-export async function updateMyIdentities(identities: AuthorIdentity[]): Promise<WorkbenchState> {
+export async function updateAuthorGroups(groups: AuthorGroup[]): Promise<WorkbenchState> {
   return mutateWorkbenchState((state) => {
-    state.myIdentities = identities
+    state.authorGroups = groups
+    if (state.weeklyViewMemory) {
+      state.weeklyViewMemory.selectedAuthorKeys = pruneDeletedAuthorGroupKeys(
+        state.weeklyViewMemory.selectedAuthorKeys,
+        groups
+      )
+    }
+    for (const repo of state.repositories) {
+      if (repo.viewMemory) {
+        repo.viewMemory.selectedAuthorKeys = pruneDeletedAuthorGroupKeys(
+          repo.viewMemory.selectedAuthorKeys,
+          groups
+        )
+      }
+    }
   })
 }
 
@@ -236,5 +332,13 @@ export async function updateProjectViewMemory(
     const repo = state.repositories.find((item) => item.id === id)
     if (!repo) throw new Error('仓库不存在')
     repo.viewMemory = viewMemory
+  })
+}
+
+export async function updateWeeklyViewMemory(
+  weeklyViewMemory: WeeklyViewMemory
+): Promise<WorkbenchState> {
+  return mutateWorkbenchState((state) => {
+    state.weeklyViewMemory = weeklyViewMemory
   })
 }

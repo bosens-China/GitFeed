@@ -17,7 +17,7 @@ export function RepositoryQueryErrors({
       showIcon
       type={failed.length === repos.length ? 'error' : 'warning'}
       title={t('workbench.incompleteResults', {
-        defaultValue: '部分工程读取失败，当前统计和周报不完整。请检查后刷新。'
+        defaultValue: '部分项目读取失败，当前统计和周报可能不完整，请检查后刷新。'
       })}
       description={
         <ul className="m-0 pl-5">

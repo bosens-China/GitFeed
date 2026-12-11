@@ -68,15 +68,15 @@ export function MarkdownReportPreview({
       </h3>
     ),
     blockquote: ({ children }) => (
-      <blockquote className="my-2 rounded border-l-3 border-[var(--ant-color-primary)] bg-[var(--ant-color-fill-quaternary)] px-3 py-1.5 font-mono text-xs text-[var(--ant-color-text-secondary)] [&>p]:m-0">
+      <blockquote className="mx-0 my-3 rounded-r border-l-3 border-[var(--ant-color-primary)] bg-[var(--ant-color-fill-quaternary)] px-3.5 py-2 font-mono text-xs leading-6 text-[var(--ant-color-text-secondary)] [&>p]:m-0">
         {children}
       </blockquote>
     ),
-    ul: ({ children }) => <ul className="my-2 pl-5">{children}</ul>,
+    ul: ({ children }) => <ul className="my-2 pl-4">{children}</ul>,
     li: ({ children }) => {
       const commit = findLinkedCommit(children, commitsByLink)
       const item = (
-        <li className="my-1 -mx-2 rounded-md px-2 py-1 list-disc text-sm text-[var(--ant-color-text)] border border-transparent hover:border-[var(--ant-color-border-secondary)] hover:bg-[var(--ant-color-fill-secondary)] transition-all duration-150 cursor-default">
+        <li className="my-1 rounded-md px-2 py-1 list-disc text-sm text-[var(--ant-color-text)] border border-transparent hover:border-[var(--ant-color-border-secondary)] hover:bg-[var(--ant-color-fill-secondary)] transition-all duration-150 cursor-default">
           {children}
         </li>
       )

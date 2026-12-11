@@ -3,12 +3,13 @@ import { App } from 'antd'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import type {
-  AuthorIdentity,
+  AuthorGroup,
   MultiRepoWeeklyQueryResult,
   ProjectViewMemory,
   RepositoryBranchOverride,
   RepositoryUpdate,
   TimeRangeState,
+  WeeklyViewMemory,
   WorkbenchState
 } from '@shared/models'
 
@@ -37,7 +38,8 @@ function localizeMainProcessError(
   const knownErrors: Array<[string, string]> = [
     ['不是有效的 Git 仓库', 'errors.NOT_GIT'],
     ['仓库路径不存在', 'errors.PATH_MISSING'],
-    ['未找到系统 Git', 'errors.NO_GIT_BINARY'],
+    ['系统 Git', 'errors.NO_GIT_BINARY'],
+    ['已在工作台中', 'errors.DUPLICATE'],
     ['已在列表中', 'errors.DUPLICATE'],
     ['时间范围', 'errors.INVALID_RANGE']
   ]
@@ -55,9 +57,11 @@ export function useWorkbench(): {
   removeRepository: (id: string) => void
   updateRepo: (id: string, partial: RepositoryUpdate) => Promise<void>
   saveProjectView: (id: string, memory: ProjectViewMemory) => Promise<void>
-  updateIdentities: (identities: AuthorIdentity[]) => Promise<void>
+  saveWeeklyView: (memory: WeeklyViewMemory) => Promise<void>
+  updateAuthorGroups: (groups: AuthorGroup[]) => Promise<void>
   updatePreferences: (includeMerge: boolean) => Promise<void>
-  refetchWorkbench: () => Promise<unknown>
+  checkRepoStatus: (id: string) => Promise<void>
+  checkingRepoId: string | null
   adding: boolean
   updating: boolean
 } {
@@ -77,8 +81,9 @@ export function useWorkbench(): {
 
   const addMutation = useMutation({
     mutationFn: () => window.api.addRepository(),
-    onSuccess: (state) => {
-      syncState(state)
+    onSuccess: (result) => {
+      if (result.canceled) return
+      syncState(result.state)
       message.success(t('workbench.addSuccess'))
     },
     onError: (error: Error) => {
@@ -117,9 +122,15 @@ export function useWorkbench(): {
     onError: (error: Error) => message.error(error.message)
   })
 
-  const updateIdentitiesMutation = useMutation({
-    mutationFn: (identities: AuthorIdentity[]) => window.api.updateIdentities(identities),
-    onSuccess: syncState,
+  const weeklyViewMutation = useMutation({
+    mutationFn: (memory: WeeklyViewMemory) => window.api.updateWeeklyView(memory),
+    onSuccess: (state) => queryClient.setQueryData(workbenchKey, state),
+    onError: (error: Error) => message.error(error.message)
+  })
+
+  const updateAuthorGroupsMutation = useMutation({
+    mutationFn: (groups: AuthorGroup[]) => window.api.updateAuthorGroups(groups),
+    onSuccess: (state) => queryClient.setQueryData(workbenchKey, state),
     onError: (error: Error) => {
       message.error(error.message)
     }
@@ -130,6 +141,23 @@ export function useWorkbench(): {
     onSuccess: syncState,
     onError: (error: Error) => {
       message.error(error.message)
+    }
+  })
+
+  const checkRepoStatusMutation = useMutation({
+    mutationFn: (id: string) => window.api.checkRepoStatus(id),
+    onSuccess: async (diag) => {
+      await query.refetch()
+      if (diag.status === 'available') {
+        message.success(t('settings.repoAvailable', { defaultValue: '仓库正常可用' }))
+      } else if (diag.status === 'empty') {
+        message.info(t('settings.repoEmpty', { defaultValue: '空 Git 仓库（尚无提交）' }))
+      } else {
+        message.warning(diag.error || t('settings.repoUnavailable', { defaultValue: '仓库不可用' }))
+      }
+    },
+    onError: (error: Error) => {
+      message.error(error.message || t('settings.checkFailed', { defaultValue: '检测失败' }))
     }
   })
 
@@ -145,15 +173,23 @@ export function useWorkbench(): {
     saveProjectView: async (id: string, memory: ProjectViewMemory) => {
       await projectViewMutation.mutateAsync({ id, memory })
     },
-    updateIdentities: async (identities: AuthorIdentity[]) => {
-      await updateIdentitiesMutation.mutateAsync(identities)
+    saveWeeklyView: async (memory: WeeklyViewMemory) => {
+      await weeklyViewMutation.mutateAsync(memory)
+    },
+    updateAuthorGroups: async (groups: AuthorGroup[]) => {
+      await updateAuthorGroupsMutation.mutateAsync(groups)
     },
     updatePreferences: async (includeMerge: boolean) => {
       await updatePreferencesMutation.mutateAsync(includeMerge)
     },
-    refetchWorkbench: () => query.refetch(),
+    checkRepoStatus: async (id: string) => {
+      await checkRepoStatusMutation.mutateAsync(id).catch(() => undefined)
+    },
+    checkingRepoId: checkRepoStatusMutation.isPending
+      ? (checkRepoStatusMutation.variables ?? null)
+      : null,
     adding: addMutation.isPending,
-    updating: updateRepoMutation.isPending || updateIdentitiesMutation.isPending
+    updating: updateRepoMutation.isPending || updateAuthorGroupsMutation.isPending
   }
 }
 
@@ -161,7 +197,8 @@ export function useWeeklyActivity(
   timeRange: TimeRangeState,
   overrideIncludeMerge?: boolean,
   branchOverride?: RepositoryBranchOverride,
-  repoId?: string
+  repoId?: string,
+  enabled = true
 ): {
   data: MultiRepoWeeklyQueryResult | undefined
   isFetching: boolean
@@ -173,7 +210,8 @@ export function useWeeklyActivity(
     queryKey: weeklyActivityKey(timeRange, overrideIncludeMerge, branchOverride, repoId),
     queryFn: () =>
       window.api.queryWeeklyActivity(timeRange, overrideIncludeMerge, branchOverride, repoId),
-    staleTime: 5000
+    staleTime: 5000,
+    enabled
   })
 
   return {

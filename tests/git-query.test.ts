@@ -81,8 +81,7 @@ describe('queryMultiRepoCommits with a real Git repository', () => {
           selectedBranches: [branch]
         }
       ],
-      myIdentities: [],
-      timeRangeState: { preset: 'thisWeek' },
+      timeRangeState: { preset: 'week' },
       includeMerge: false,
       repoId: 'repo'
     })
@@ -154,7 +153,6 @@ describe('queryMultiRepoCommits with a real Git repository', () => {
     })
     const result = await queryMultiRepoCommits({
       repos: [makeRepo('repo-one', firstRepoPath), makeRepo('repo-two', secondRepoPath)],
-      myIdentities: [],
       timeRangeState: {
         preset: 'custom',
         customStart: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
@@ -200,7 +198,6 @@ describe('queryMultiRepoCommits with a real Git repository', () => {
           selectedBranches: [mainBranch]
         }
       ],
-      myIdentities: [],
       timeRangeState: {
         preset: 'custom',
         customStart: new Date(Date.now() - 60 * 60 * 1000).toISOString(),

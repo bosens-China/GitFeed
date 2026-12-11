@@ -16,7 +16,7 @@ export function resolveBranchFallback(
     const fallback = pickDefaultBranch(branches, headBranch, detached)
     return {
       branch: fallback,
-      warning: `分支「${requested}」已不存在，已回退到「${fallback}」`
+      warning: `分支“${requested}”已不存在，已回退到“${fallback}”`
     }
   }
 
@@ -25,8 +25,8 @@ export function resolveBranchFallback(
     return {
       branch: fallback,
       warning: detached
-        ? `当前处于 detached HEAD，已回退到「${fallback}」`
-        : `无法确定当前分支，已回退到「${fallback}」`
+        ? `当前处于 detached HEAD，已回退到“${fallback}”`
+        : `无法确定当前分支，已回退到“${fallback}”`
     }
   }
 

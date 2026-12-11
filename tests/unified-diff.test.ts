@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { defaultSelectedAuthorKeys } from '../src/shared/models'
 import { parseUnifiedDiff, prioritizeDiffFile } from '../src/shared/unified-diff'
 
 describe('parseUnifiedDiff', () => {
@@ -75,24 +74,4 @@ rename to new-name.txt
   expect(prioritizeDiffFile(files, 'old-name.txt').focused).toBe(true)
   expect(prioritizeDiffFile(files, 'missing.txt')).toEqual({ files, focused: false })
   expect(files[0].newPath).toBe('first.txt')
-})
-
-describe('defaultSelectedAuthorKeys', () => {
-  const authors = [
-    { name: 'Alice', email: 'alice@example.com' },
-    { name: 'Bob', email: 'bob@example.com' }
-  ]
-
-  it('uses matching global identities as the default', () => {
-    expect(
-      defaultSelectedAuthorKeys(authors, [{ name: 'Alias', email: 'ALICE@example.com' }])
-    ).toEqual(['Alice\u0000alice@example.com'])
-  })
-
-  it('falls back to all authors when no global identity is configured or matched', () => {
-    expect(defaultSelectedAuthorKeys(authors, [])).toEqual([])
-    expect(
-      defaultSelectedAuthorKeys(authors, [{ name: 'Nobody', email: 'nobody@example.com' }])
-    ).toEqual([])
-  })
 })

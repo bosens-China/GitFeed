@@ -1,15 +1,18 @@
 import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { IpcChannels, type IpcChannel } from '@shared/ipc'
 import {
+  type AddRepositoryResult,
+  type AuthorGroup,
   type AuthorIdentity,
   type MultiRepoWeeklyQueryResult,
   type ProjectViewMemory,
   type RepositoryBranchOverride,
   type RepositoryUpdate,
-  type TimeRangePreset,
   type TimeRangeState,
+  type WeeklyViewMemory,
   type WorkbenchState
 } from '@shared/models'
+import { MAX_TIME_RANGE_OFFSET, normalizeTimeRangeState } from '@shared/time-range'
 import { getCommitDiff } from './git/commits'
 import { diagnoseRepository, discoverRepoAuthors, queryMultiRepoCommits } from './git/query'
 import { GitCommandError, runGit } from './git/run'
@@ -26,19 +29,12 @@ import {
   readWorkbenchState,
   removeRepositoryRecord,
   setActiveRepository,
+  updateAuthorGroups,
   updateIncludeMergeDefault,
-  updateMyIdentities,
   updateProjectViewMemory,
-  updateRepositoryRecord
+  updateRepositoryRecord,
+  updateWeeklyViewMemory
 } from './store/workbench'
-
-const TIME_RANGE_PRESETS = new Set<TimeRangePreset>([
-  'thisWeek',
-  'lastWeek',
-  'thisMonth',
-  'lastMonth',
-  'custom'
-])
 
 function registerHandler<Args extends unknown[], Result>(
   channel: IpcChannel,
@@ -62,14 +58,14 @@ function parseString(value: unknown, label: string, maxLength = 4096): string {
 
 function parseRepositoryUpdate(value: unknown): RepositoryUpdate {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    throw new Error('工程配置无效')
+    throw new Error('项目配置无效')
   }
 
   const input = value as Record<string, unknown>
   const update: RepositoryUpdate = {}
 
   if ('name' in input) {
-    update.name = parseString(input.name, '工程名称', 200).trim()
+    update.name = parseString(input.name, '项目名称', 200).trim()
   }
   if ('enabledForReport' in input) {
     if (typeof input.enabledForReport !== 'boolean') {
@@ -91,7 +87,7 @@ function parseRepositoryUpdate(value: unknown): RepositoryUpdate {
   }
 
   if (Object.keys(update).length === 0) {
-    throw new Error('没有可更新的工程配置')
+    throw new Error('没有可更新的项目配置')
   }
   return update
 }
@@ -105,9 +101,40 @@ function parseIdentities(value: unknown): AuthorIdentity[] {
       throw new Error('作者身份无效')
     }
     const identity = item as Record<string, unknown>
+    const name = parseString(identity.name, '作者姓名', 200).trim()
+    const rawEmail = typeof identity.email === 'string' ? identity.email.trim() : ''
+    if (rawEmail.length > 320) {
+      throw new Error('作者邮箱无效')
+    }
+    return { name, email: rawEmail }
+  })
+}
+
+function parseAuthorGroups(value: unknown): AuthorGroup[] {
+  if (!Array.isArray(value) || value.length > 50) {
+    throw new Error('角色分组列表无效')
+  }
+  const seenIds = new Set<string>()
+  return value.map((item) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      throw new Error('角色分组无效')
+    }
+    const group = item as Record<string, unknown>
+    const id = parseString(group.id, '分组标识', 100).trim()
+    if (seenIds.has(id)) {
+      throw new Error('角色分组标识重复')
+    }
+    seenIds.add(id)
+    const name = parseString(group.name, '分组名称', 100).trim()
+    const members = parseIdentities(group.members)
+    if (group.isDefault !== undefined && typeof group.isDefault !== 'boolean') {
+      throw new Error('默认分组标记无效')
+    }
     return {
-      name: parseString(identity.name, '作者姓名', 200).trim(),
-      email: parseString(identity.email, '作者邮箱', 320).trim()
+      id,
+      name,
+      members,
+      isDefault: Boolean(group.isDefault)
     }
   })
 }
@@ -117,21 +144,28 @@ function parseTimeRange(value: unknown): TimeRangeState {
     throw new Error('时间范围无效')
   }
   const input = value as Record<string, unknown>
-  if (
-    typeof input.preset !== 'string' ||
-    !TIME_RANGE_PRESETS.has(input.preset as TimeRangePreset)
-  ) {
-    throw new Error('时间范围类型无效')
-  }
-
-  if (input.preset === 'custom') {
-    return {
-      preset: 'custom',
-      customStart: parseString(input.customStart, '开始时间', 100),
-      customEnd: parseString(input.customEnd, '结束时间', 100)
+  if (input.offset !== undefined) {
+    if (
+      typeof input.offset !== 'number' ||
+      !Number.isInteger(input.offset) ||
+      input.offset < -MAX_TIME_RANGE_OFFSET ||
+      input.offset > MAX_TIME_RANGE_OFFSET
+    ) {
+      throw new Error('时间偏移无效')
     }
   }
-  return { preset: input.preset as TimeRangePreset }
+  const normalized = normalizeTimeRangeState(value)
+  if (!normalized) {
+    throw new Error('时间范围类型无效')
+  }
+  if (normalized.preset === 'custom') {
+    return {
+      preset: 'custom',
+      customStart: parseString(normalized.customStart, '开始时间', 100),
+      customEnd: parseString(normalized.customEnd, '结束时间', 100)
+    }
+  }
+  return normalized
 }
 
 function parseBranchOverride(value: unknown): RepositoryBranchOverride | undefined {
@@ -142,9 +176,25 @@ function parseBranchOverride(value: unknown): RepositoryBranchOverride | undefin
 
   const input = value as Record<string, unknown>
   return {
-    repoId: parseString(input.repoId, '工程标识'),
+    repoId: parseString(input.repoId, '项目标识'),
     branch: parseString(input.branch, '分支名称', 255).trim()
   }
+}
+
+function parseNullableStringList(
+  value: unknown,
+  label: string,
+  maxItemLength: number
+): string[] | null {
+  if (value === null) return null
+  if (
+    !Array.isArray(value) ||
+    value.length > 100 ||
+    !value.every((item) => typeof item === 'string' && item.length <= maxItemLength)
+  ) {
+    throw new Error(`${label}无效`)
+  }
+  return [...new Set(value)]
 }
 
 function parseProjectViewMemory(value: unknown): ProjectViewMemory {
@@ -152,19 +202,13 @@ function parseProjectViewMemory(value: unknown): ProjectViewMemory {
     throw new Error('项目视图状态无效')
   }
   const input = value as Record<string, unknown>
-  const selectedAuthorKeys = input.selectedAuthorKeys
-  if (
-    !Array.isArray(selectedAuthorKeys) ||
-    selectedAuthorKeys.length > 100 ||
-    !selectedAuthorKeys.every((key) => typeof key === 'string' && key.length <= 600)
-  ) {
-    throw new Error('作者筛选状态无效')
-  }
+  const selectedAuthorKeys = parseNullableStringList(input.selectedAuthorKeys, '作者筛选状态', 600)
   if (input.activeTabKey !== 'report' && input.activeTabKey !== 'changes') {
     throw new Error('项目页签状态无效')
   }
-  if (typeof input.searchKeyword !== 'string' || input.searchKeyword.length > 1000) {
-    throw new Error('搜索状态无效')
+  const onlyWorkdays = input.onlyWorkdays ?? true
+  if (typeof onlyWorkdays !== 'boolean') {
+    throw new Error('仅工作日筛选状态无效')
   }
   if (
     input.analysisBranch !== null &&
@@ -174,10 +218,36 @@ function parseProjectViewMemory(value: unknown): ProjectViewMemory {
   }
   return {
     timeRange: parseTimeRange(input.timeRange),
-    selectedAuthorKeys: [...new Set(selectedAuthorKeys)],
-    searchKeyword: input.searchKeyword,
+    selectedAuthorKeys,
+    onlyWorkdays,
     activeTabKey: input.activeTabKey,
     analysisBranch: input.analysisBranch
+  }
+}
+
+function parseWeeklyViewMemory(value: unknown): WeeklyViewMemory {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error('周报视图状态无效')
+  }
+  const input = value as Record<string, unknown>
+  const selectedAuthorKeys = parseNullableStringList(input.selectedAuthorKeys, '作者筛选状态', 600)
+  const selectedRepoIds = parseNullableStringList(input.selectedRepoIds, '项目筛选状态', 4096)
+  if (typeof input.onlyWorkdays !== 'boolean') {
+    throw new Error('仅工作日筛选状态无效')
+  }
+  if (input.reportLayout !== 'timeline' && input.reportLayout !== 'project') {
+    throw new Error('周报排版形式无效')
+  }
+  if (input.activeTabKey !== 'report' && input.activeTabKey !== 'changes') {
+    throw new Error('周报页签状态无效')
+  }
+  return {
+    timeRange: parseTimeRange(input.timeRange),
+    selectedAuthorKeys,
+    selectedRepoIds,
+    onlyWorkdays: input.onlyWorkdays,
+    reportLayout: input.reportLayout,
+    activeTabKey: input.activeTabKey
   }
 }
 
@@ -194,7 +264,7 @@ export function registerIpcHandlers(): void {
     return readWorkbenchState()
   })
 
-  registerHandler(IpcChannels.workbenchAdd, async (): Promise<WorkbenchState> => {
+  registerHandler(IpcChannels.workbenchAdd, async (): Promise<AddRepositoryResult> => {
     const window = BrowserWindow.getFocusedWindow()
     const dialogOptions = {
       title: '添加 Git 仓库',
@@ -205,7 +275,7 @@ export function registerIpcHandlers(): void {
       : await dialog.showOpenDialog(dialogOptions)
 
     if (result.canceled || result.filePaths.length === 0) {
-      return readWorkbenchState()
+      return { canceled: true, state: await readWorkbenchState() }
     }
 
     try {
@@ -218,7 +288,7 @@ export function registerIpcHandlers(): void {
         diagnosis.headBranch === null
       )
 
-      return await addRepositoryRecord({
+      const state = await addRepositoryRecord({
         id: repoPath,
         path: repoPath,
         name: repositoryDisplayName(repoPath),
@@ -228,6 +298,7 @@ export function registerIpcHandlers(): void {
         status: diagnosis.status,
         lastCheckedAt: new Date().toISOString()
       })
+      return { canceled: false, state }
     } catch (error) {
       if (error instanceof GitCommandError) throw new Error(error.message)
       const code = (error as { code?: string }).code
@@ -239,38 +310,45 @@ export function registerIpcHandlers(): void {
   })
 
   registerHandler(IpcChannels.workbenchRemove, async (id: unknown): Promise<WorkbenchState> => {
-    return removeRepositoryRecord(parseString(id, '工程标识'))
+    return removeRepositoryRecord(parseString(id, '项目标识'))
   })
 
   registerHandler(IpcChannels.workbenchSetActive, async (id: unknown): Promise<WorkbenchState> => {
-    return setActiveRepository(id === null ? null : parseString(id, '工程标识'))
+    return setActiveRepository(id === null ? null : parseString(id, '项目标识'))
   })
 
   registerHandler(
     IpcChannels.workbenchUpdateRepo,
     async (id: unknown, update: unknown): Promise<WorkbenchState> => {
-      return updateRepositoryRecord(parseString(id, '工程标识'), parseRepositoryUpdate(update))
+      return updateRepositoryRecord(parseString(id, '项目标识'), parseRepositoryUpdate(update))
     }
   )
 
   registerHandler(
     IpcChannels.workbenchUpdateProjectView,
     async (id: unknown, memory: unknown): Promise<WorkbenchState> => {
-      return updateProjectViewMemory(parseString(id, '工程标识'), parseProjectViewMemory(memory))
+      return updateProjectViewMemory(parseString(id, '项目标识'), parseProjectViewMemory(memory))
     }
   )
 
   registerHandler(
-    IpcChannels.workbenchUpdateIdentities,
-    async (identities: unknown): Promise<WorkbenchState> => {
-      return updateMyIdentities(parseIdentities(identities))
+    IpcChannels.workbenchUpdateWeeklyView,
+    async (memory: unknown): Promise<WorkbenchState> => {
+      return updateWeeklyViewMemory(parseWeeklyViewMemory(memory))
+    }
+  )
+
+  registerHandler(
+    IpcChannels.workbenchUpdateAuthorGroups,
+    async (groups: unknown): Promise<WorkbenchState> => {
+      return updateAuthorGroups(parseAuthorGroups(groups))
     }
   )
 
   registerHandler(
     IpcChannels.workbenchUpdatePreferences,
     async (includeMergeDefault: unknown): Promise<WorkbenchState> => {
-      if (typeof includeMergeDefault !== 'boolean') throw new Error('Merge 偏好无效')
+      if (typeof includeMergeDefault !== 'boolean') throw new Error('合并提交偏好无效')
       return updateIncludeMergeDefault(includeMergeDefault)
     }
   )
@@ -289,10 +367,10 @@ export function registerIpcHandlers(): void {
   })
 
   registerHandler(IpcChannels.repositoryCheckStatus, async (id: unknown) => {
-    const parsedId = parseString(id, '工程标识')
+    const parsedId = parseString(id, '项目标识')
     const state = await readWorkbenchState()
     const repo = state.repositories.find((item) => item.id === parsedId)
-    if (!repo) throw new Error('仓库不存在')
+    if (!repo) throw new Error('项目不存在')
 
     const diagnosis = await diagnoseRepository(repo.path)
     await updateRepositoryRecord(parsedId, {
@@ -307,11 +385,11 @@ export function registerIpcHandlers(): void {
   registerHandler(
     IpcChannels.repositoryCommitDiff,
     async (id: unknown, hash: unknown): Promise<{ patch: string }> => {
-      const parsedId = parseString(id, '工程标识')
+      const parsedId = parseString(id, '项目标识')
       const parsedHash = parseCommitHash(hash)
       const state = await readWorkbenchState()
       const repo = state.repositories.find((item) => item.id === parsedId)
-      if (!repo) throw new Error('仓库不存在')
+      if (!repo) throw new Error('项目不存在')
       return { patch: await getCommitDiff(repo.path, parsedHash) }
     }
   )
@@ -325,25 +403,24 @@ export function registerIpcHandlers(): void {
       repoId?: unknown
     ): Promise<MultiRepoWeeklyQueryResult> => {
       if (overrideIncludeMerge !== undefined && typeof overrideIncludeMerge !== 'boolean') {
-        throw new Error('Merge 查询参数无效')
+        throw new Error('合并提交查询参数无效')
       }
       const state = await readWorkbenchState()
       const includeMerge =
         typeof overrideIncludeMerge === 'boolean' ? overrideIncludeMerge : state.includeMergeDefault
-      const parsedRepoId = repoId === undefined ? undefined : parseString(repoId, '工程标识')
+      const parsedRepoId = repoId === undefined ? undefined : parseString(repoId, '项目标识')
       if (parsedRepoId && !state.repositories.some((repo) => repo.id === parsedRepoId)) {
-        throw new Error('工程不存在')
+        throw new Error('项目不存在')
       }
       const parsedBranchOverride = parseBranchOverride(branchOverride)
       if (
         parsedBranchOverride &&
         !state.repositories.some((repo) => repo.id === parsedBranchOverride.repoId)
       ) {
-        throw new Error('工程不存在')
+        throw new Error('项目不存在')
       }
       return queryMultiRepoCommits({
         repos: state.repositories,
-        myIdentities: state.myIdentities,
         timeRangeState: parseTimeRange(timeRangeState),
         includeMerge,
         branchOverride: parsedBranchOverride,

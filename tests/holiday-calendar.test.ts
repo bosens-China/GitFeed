@@ -99,7 +99,7 @@ it('adds date context to Markdown without regrouping commits', () => {
   expect(markdown.indexOf('style: later')).toBeLessThan(markdown.indexOf('fix: earlier'))
 })
 
-it.each(['thisWeek', 'thisMonth', 'custom'] as const)(
+it.each(['week', 'month', 'custom'] as const)(
   'filters rest days and keeps make-up workdays without changing the %s period',
   (preset) => {
     const range = resolveTimeRange(
@@ -122,11 +122,11 @@ it.each(['thisWeek', 'thisMonth', 'custom'] as const)(
       '2026-10-10'
     ])
     expect(range).toEqual(before)
-    expect(range.start).toEqual(new Date(2026, 9, preset === 'thisWeek' ? 5 : 1))
+    expect(range.start).toEqual(new Date(2026, 9, preset === 'week' ? 5 : 1))
     expect(range.label).toContain(
-      preset === 'thisWeek'
+      preset === 'week'
         ? '2026-10-11 23:59'
-        : preset === 'thisMonth'
+        : preset === 'month'
           ? '2026-10-31 23:59'
           : '2026-10-11 23:59'
     )

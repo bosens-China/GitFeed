@@ -1,10 +1,4 @@
-import {
-  matchesAnyIdentity,
-  type AuthorIdentity,
-  type CommitItem,
-  type FileChange,
-  type FileChangeStatus
-} from '@shared/models'
+import { type CommitItem, type FileChange, type FileChangeStatus } from '@shared/models'
 import { forEachGitRecord, runGit } from './run'
 
 const COMMIT_FIELD_SEP = '\u001f'
@@ -26,12 +20,10 @@ export async function listCommitsInRange(options: {
   start: Date
   end: Date
   includeMerge: boolean
-  identities?: AuthorIdentity[]
   repoId?: string
   repoName?: string
 }): Promise<CommitItem[]> {
-  const { repoPath, branch, branches, start, end, includeMerge, identities, repoId, repoName } =
-    options
+  const { repoPath, branch, branches, start, end, includeMerge, repoId, repoName } = options
   const targetBranches = branches && branches.length > 0 ? branches : branch ? [branch] : []
   if (targetBranches.length === 0) {
     return []
@@ -56,12 +48,6 @@ export async function listCommitsInRange(options: {
     if (!includeMerge && commit.parents.length > 1) return
     const time = Date.parse(commit.authoredAt)
     if (time < start.getTime() || time > end.getTime()) return
-    if (
-      identities &&
-      !matchesAnyIdentity({ name: commit.authorName, email: commit.authorEmail }, identities)
-    ) {
-      return
-    }
     filtered.push(commit)
   })
   filtered.sort((a, b) => Date.parse(b.authoredAt) - Date.parse(a.authoredAt))

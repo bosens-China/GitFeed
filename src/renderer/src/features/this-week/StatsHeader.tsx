@@ -1,5 +1,14 @@
 import { Alert, Card, Col, Row, Statistic } from 'antd'
-import { Calendar, CheckCircle2, FileCode, FolderGit2, MinusSquare, PlusSquare } from 'lucide-react'
+import {
+  Calendar,
+  CalendarCheck,
+  CalendarOff,
+  CheckCircle2,
+  FileCode,
+  FolderGit2,
+  MinusSquare,
+  PlusSquare
+} from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { HolidayActivityStats } from '@shared/holiday-calendar'
 
@@ -55,7 +64,7 @@ export function StatsHeader({
                 title={
                   <span className="flex items-center gap-1.5 text-xs">
                     <FolderGit2 size={14} className="text-[var(--ant-color-primary)]" />
-                    {t('stats.activeRepos', { defaultValue: '活跃工程' })}
+                    {t('stats.activeRepos', { defaultValue: '活跃项目' })}
                   </span>
                 }
                 value={stats.activeRepoCount ?? 0}
@@ -136,7 +145,12 @@ export function StatsHeader({
             <Col {...colSpan}>
               <Card size="small">
                 <Statistic
-                  title={<span className="text-xs">{t('stats.activeWorkdays')}</span>}
+                  title={
+                    <span className="flex items-center gap-1.5 text-xs">
+                      <CalendarCheck size={14} className="text-[var(--ant-color-primary)]" />
+                      {t('stats.activeWorkdays')}
+                    </span>
+                  }
                   value={holidayStats.unknownDayCount > 0 ? '—' : holidayStats.workdayCount}
                   valueStyle={{ fontWeight: 600, fontSize: '1.25rem' }}
                 />
@@ -145,7 +159,12 @@ export function StatsHeader({
             <Col {...colSpan}>
               <Card size="small">
                 <Statistic
-                  title={<span className="text-xs">{t('stats.activeRestDays')}</span>}
+                  title={
+                    <span className="flex items-center gap-1.5 text-xs">
+                      <CalendarOff size={14} className="text-[var(--ant-color-text-tertiary)]" />
+                      {t('stats.activeRestDays')}
+                    </span>
+                  }
                   value={holidayStats.unknownDayCount > 0 ? '—' : holidayStats.restDayCount}
                   valueStyle={{ fontWeight: 600, fontSize: '1.25rem' }}
                 />
@@ -159,7 +178,7 @@ export function StatsHeader({
           type="info"
           showIcon
           className="mt-3"
-          message={t('stats.holidayDataIncomplete', { count: holidayStats.unknownDayCount })}
+          title={t('stats.holidayDataIncomplete', { count: holidayStats.unknownDayCount })}
         />
       )}
     </>

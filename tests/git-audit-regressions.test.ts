@@ -95,7 +95,6 @@ it('keeps disabled repositories available to scoped analysis but out of the full
   await git('commit', '--allow-empty', '-qm', 'base')
   const options = {
     repos: [record()],
-    myIdentities: [],
     timeRangeState: range,
     includeMerge: false
   }
@@ -119,7 +118,6 @@ it('preserves healthy results and identifies failed repositories', async () => {
       { ...record(), enabledForReport: true },
       { ...record(), id: 'missing', path: path.join(repoPath, 'missing'), enabledForReport: true }
     ],
-    myIdentities: [],
     timeRangeState: range,
     includeMerge: false
   })

@@ -50,7 +50,7 @@ export async function runGit(
 
     if (err.code === 'ENOENT') {
       throw new GitCommandError(
-        '未找到可用的系统 Git。GitFeed 需要系统已提供 `git` 命令，请自行处理 Git 环境。',
+        '未检测到可用的系统 Git。GitFeed 依赖系统环境中的 git 命令，请先安装或将其加入 PATH。',
         'NO_GIT_BINARY'
       )
     }
@@ -107,7 +107,7 @@ export async function forEachGitRecord(
     child.on('error', (error: NodeJS.ErrnoException) => {
       fail(
         error.code === 'ENOENT'
-          ? new GitCommandError('未找到可用的系统 Git。', 'NO_GIT_BINARY')
+          ? new GitCommandError('未检测到可用的系统 Git', 'NO_GIT_BINARY')
           : new GitCommandError(error.message)
       )
     })

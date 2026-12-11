@@ -2,6 +2,7 @@ import { Button, Input, Select, Tag, Tooltip } from 'antd'
 import { FolderGit2, GitBranch, RefreshCw, Search } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { RepositoryRecord, ResolvedTimeRange, TimeRangeState } from '@shared/models'
+import type { AuthorFilterSelectOption } from '@shared/author-groups'
 import { ClosingMultiSelect } from '@renderer/components/ClosingMultiSelect'
 import { TimeRangeControl } from '@renderer/components/TimeRangeControl'
 import { WorkdayFilterControl } from '@renderer/components/WorkdayFilterControl'
@@ -16,7 +17,8 @@ interface ThisWeekFilterBarProps {
   currentRepo?: RepositoryRecord
   searchKeyword: string
   onSearchKeywordChange: (kw: string) => void
-  authorOptions: { label: string; value: string }[]
+  authorOptions: AuthorFilterSelectOption[]
+  hasAuthorGroups?: boolean
   selectedAuthors: string[]
   onSelectedAuthorsChange: (authors: string[]) => void
   analysisBranch?: string | null
@@ -37,6 +39,7 @@ export function ThisWeekFilterBar({
   searchKeyword,
   onSearchKeywordChange,
   authorOptions,
+  hasAuthorGroups = false,
   selectedAuthors,
   onSelectedAuthorsChange,
   analysisBranch,
@@ -212,7 +215,7 @@ export function ThisWeekFilterBar({
   }
 
   return (
-    <div className="flex shrink-0 flex-col gap-3 border-b border-[var(--ant-color-border-secondary)] bg-[var(--ant-color-bg-container)] px-6 py-3.5">
+    <div className="relative z-10 flex shrink-0 flex-col gap-3 border-b border-[var(--ant-color-border-secondary)] bg-[var(--ant-color-bg-container)] px-6 py-3.5 shadow-[0_2px_8px_rgba(0,0,0,0.05)] dark:shadow-[0_2px_10px_rgba(0,0,0,0.3)]">
       {/* 第一行：工程上下文与核心操作区 */}
       <div className="flex min-h-[32px] items-center justify-between gap-4">
         <div className="flex items-center gap-3 min-w-0">
@@ -234,7 +237,7 @@ export function ThisWeekFilterBar({
                   <Tooltip
                     title={t('filterBar.analysisBranchHint', {
                       defaultValue:
-                        '仅切换当前页面的分析范围，不会执行 Git checkout 或修改本地仓库。'
+                        '仅切换当前页面的分析范围，不会执行 git checkout 或修改本地仓库。'
                     })}
                   >
                     <Select
@@ -261,7 +264,7 @@ export function ThisWeekFilterBar({
             <div className="flex items-center gap-2.5">
               <FolderGit2 size={18} className="text-[var(--ant-color-primary)] shrink-0" />
               <span className="text-base font-semibold text-[var(--ant-color-text)]">
-                {t('thisWeek.currentRepo', { defaultValue: '当前工程' })}
+                {t('thisWeek.currentRepo', { defaultValue: '当前项目' })}
               </span>
             </div>
           )}
@@ -299,8 +302,12 @@ export function ThisWeekFilterBar({
           <ClosingMultiSelect
             allowClear
             maxTagCount="responsive"
-            className="w-48 max-w-full"
-            placeholder={t('filterBar.filterAuthors', { defaultValue: '全部作者' })}
+            className="w-52 max-w-full"
+            placeholder={
+              hasAuthorGroups
+                ? t('filterBar.filterAuthorsOrGroups', { defaultValue: '全部分组或作者' })
+                : t('filterBar.filterAuthors', { defaultValue: '全部作者' })
+            }
             value={selectedAuthors}
             options={authorOptions}
             onChange={onSelectedAuthorsChange}
@@ -309,7 +316,7 @@ export function ThisWeekFilterBar({
           />
 
           <Input
-            placeholder={t('thisWeek.searchPlaceholder', { defaultValue: '搜索提交信息…' })}
+            placeholder={t('thisWeek.searchPlaceholder', { defaultValue: '搜索提交信息……' })}
             prefix={<Search size={14} className="text-[var(--ant-color-text-quaternary)]" />}
             value={searchKeyword}
             onChange={(e) => onSearchKeywordChange(e.target.value)}
