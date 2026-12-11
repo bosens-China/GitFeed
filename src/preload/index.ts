@@ -57,7 +57,16 @@ const api = {
     ipcRenderer.invoke(IpcChannels.holidaysGetCalendar),
   setHolidayAutoUpdate: (enabled: boolean): Promise<HolidayStatus> =>
     ipcRenderer.invoke(IpcChannels.holidaysSetAutoUpdate, enabled),
-  checkHolidayUpdates: (): Promise<HolidayStatus> => ipcRenderer.invoke(IpcChannels.holidaysCheck)
+  checkHolidayUpdates: (): Promise<HolidayStatus> => ipcRenderer.invoke(IpcChannels.holidaysCheck),
+  onHolidayUpdated: (listener: () => void): (() => void) => {
+    const wrapped = (): void => {
+      listener()
+    }
+    ipcRenderer.on(IpcChannels.holidaysUpdated, wrapped)
+    return () => {
+      ipcRenderer.removeListener(IpcChannels.holidaysUpdated, wrapped)
+    }
+  }
 }
 
 export type GitFeedApi = typeof api

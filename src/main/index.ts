@@ -2,8 +2,17 @@ import { app, Menu, shell, BrowserWindow } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
+import { IpcChannels } from '@shared/ipc'
 import { registerIpcHandlers } from './ipc'
-import { checkHolidayUpdatesIfEnabled } from './holidays'
+import {
+  checkHolidayUpdatesIfDue,
+  checkHolidayUpdatesIfEnabled,
+  subscribeHolidayUpdates
+} from './holidays'
+
+const HOLIDAY_POLL_INTERVAL_MS = 6 * 60 * 60 * 1000
+let holidayTimer: NodeJS.Timeout | null = null
+let lastObservedYear = new Date().getFullYear()
 
 function runHolidayAutoCheck(): void {
   void checkHolidayUpdatesIfEnabled().catch((error) => {
@@ -11,15 +20,21 @@ function runHolidayAutoCheck(): void {
   })
 }
 
-function scheduleYearChangeCheck(): void {
-  const now = new Date()
-  const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
-  setTimeout(() => {
-    if (new Date().getFullYear() !== now.getFullYear()) {
-      runHolidayAutoCheck()
-    }
-    scheduleYearChangeCheck()
-  }, nextMidnight.getTime() - now.getTime())
+function runHolidayDueCheck(): void {
+  const currentYear = new Date().getFullYear()
+  if (currentYear !== lastObservedYear) {
+    lastObservedYear = currentYear
+    runHolidayAutoCheck()
+    return
+  }
+  void checkHolidayUpdatesIfDue().catch((error) => {
+    console.warn('节假日定期检查失败', error)
+  })
+}
+
+function startHolidayAutoCheckSchedule(): void {
+  if (holidayTimer) clearInterval(holidayTimer)
+  holidayTimer = setInterval(runHolidayDueCheck, HOLIDAY_POLL_INTERVAL_MS)
 }
 
 function openExternalWebUrl(value: string): void {
@@ -55,6 +70,10 @@ function createWindow(): void {
     mainWindow.show()
   })
 
+  mainWindow.on('focus', () => {
+    runHolidayDueCheck()
+  })
+
   mainWindow.webContents.setWindowOpenHandler((details) => {
     openExternalWebUrl(details.url)
     return { action: 'deny' }
@@ -84,14 +103,31 @@ app.whenReady().then(() => {
   }
 
   registerIpcHandlers()
+  const unsubscribeHolidayUpdates = subscribeHolidayUpdates(() => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.isDestroyed()) {
+        win.webContents.send(IpcChannels.holidaysUpdated)
+      }
+    }
+  })
   createWindow()
   runHolidayAutoCheck()
-  scheduleYearChangeCheck()
+  startHolidayAutoCheckSchedule()
 
   app.on('activate', function () {
     if (BrowserWindow.getAllWindows().length === 0) {
       createWindow()
       runHolidayAutoCheck()
+    } else {
+      runHolidayDueCheck()
+    }
+  })
+
+  app.on('before-quit', () => {
+    unsubscribeHolidayUpdates()
+    if (holidayTimer) {
+      clearInterval(holidayTimer)
+      holidayTimer = null
     }
   })
 })

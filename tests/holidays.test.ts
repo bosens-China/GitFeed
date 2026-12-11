@@ -4,11 +4,13 @@ import path from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   checkHolidayUpdates,
+  checkHolidayUpdatesIfDue,
   checkHolidayUpdatesIfEnabled,
   getHolidayStatus,
   parseHolidayYear,
   readHolidayYear,
-  setHolidayAutoUpdate
+  setHolidayAutoUpdate,
+  shouldAutoCheckHolidays
 } from '../src/main/holidays'
 
 const storage = vi.hoisted(() => ({ directory: '' }))
@@ -68,7 +70,7 @@ it('keeps cached data when a later check fails and respects the automatic-update
   await checkHolidayUpdates(current)
   expect((await readHolidayYear(2027))?.days).toEqual(published2027.days)
 
-  fetchMock.mockRejectedValueOnce(new Error('offline'))
+  fetchMock.mockRejectedValue(new Error('offline'))
   await expect(checkHolidayUpdates(current)).rejects.toThrow('连接失败')
   expect((await readHolidayYear(2027))?.days).toEqual(published2027.days)
   expect((await getHolidayStatus(current)).years[1]).toMatchObject({
@@ -80,6 +82,40 @@ it('keeps cached data when a later check fails and respects the automatic-update
   fetchMock.mockClear()
   await checkHolidayUpdatesIfEnabled()
   expect(fetchMock).not.toHaveBeenCalled()
+})
+
+it('falls back to secondary mirror when primary CDN fails', async () => {
+  const fetchMock = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('cdn timeout'))
+    .mockResolvedValueOnce(new Response(JSON.stringify(published2027), { status: 200 }))
+  vi.stubGlobal('fetch', fetchMock)
+
+  await checkHolidayUpdates(current)
+
+  expect(fetchMock).toHaveBeenCalledTimes(2)
+  expect(String(fetchMock.mock.calls[0][0])).toContain('cdn.jsdelivr.net')
+  expect(String(fetchMock.mock.calls[1][0])).toContain('raw.githubusercontent.com')
+  expect((await readHolidayYear(2027))?.days).toEqual(published2027.days)
+})
+
+it('re-checks unpublished future years automatically after 24 hours', async () => {
+  const fetchMock = vi.fn(async () => new Response('', { status: 404 }))
+  vi.stubGlobal('fetch', fetchMock)
+
+  expect(await shouldAutoCheckHolidays(current)).toBe(true)
+  expect(await checkHolidayUpdatesIfDue(current)).toBe(true)
+  expect(await shouldAutoCheckHolidays(new Date(current.getTime() + 60 * 60 * 1000))).toBe(false)
+
+  const nextDay = new Date(current.getTime() + 25 * 60 * 60 * 1000)
+  expect(await shouldAutoCheckHolidays(nextDay)).toBe(true)
+
+  fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(published2027), { status: 200 }))
+  expect(await checkHolidayUpdatesIfDue(nextDay)).toBe(true)
+  expect((await readHolidayYear(2027))?.days).toEqual(published2027.days)
+  expect(await shouldAutoCheckHolidays(new Date(nextDay.getTime() + 25 * 60 * 60 * 1000))).toBe(
+    false
+  )
 })
 
 it('rejects invalid or duplicate dates before caching remote data', () => {

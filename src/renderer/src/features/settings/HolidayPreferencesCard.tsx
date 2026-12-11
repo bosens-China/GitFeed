@@ -1,10 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Alert, App, Button, Card, Space, Spin, Switch, Tag } from 'antd'
 import { CalendarDays, RefreshCw } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { HolidayYearStatus } from '@shared/holidays'
-import { holidayCalendarKey } from '@renderer/hooks/useHolidayCalendar'
+import { holidayCalendarKey, holidayStatusKey } from '@renderer/hooks/useHolidayCalendar'
 
 export function HolidayPreferencesCard(): React.JSX.Element {
   const { t, i18n } = useTranslation()
@@ -13,10 +13,18 @@ export function HolidayPreferencesCard(): React.JSX.Element {
   const [updating, setUpdating] = useState(false)
   const [saving, setSaving] = useState(false)
   const { data, error, isLoading, refetch } = useQuery({
-    queryKey: ['holiday-status'],
+    queryKey: holidayStatusKey,
     queryFn: () => window.api.getHolidayStatus(),
-    refetchInterval: (query) => (query.state.data?.checking ? 1000 : 15_000)
+    refetchInterval: (query) => (query.state.data?.checking ? 1000 : false)
   })
+
+  useEffect(() => {
+    if (typeof window.api?.onHolidayUpdated !== 'function') return
+    return window.api.onHolidayUpdated(() => {
+      void refetch()
+      void queryClient.invalidateQueries({ queryKey: holidayCalendarKey })
+    })
+  }, [queryClient, refetch])
 
   const changeAutoUpdate = async (enabled: boolean): Promise<void> => {
     setSaving(true)
@@ -50,10 +58,20 @@ export function HolidayPreferencesCard(): React.JSX.Element {
 
   const yearLabel = (year: HolidayYearStatus): string => {
     if (year.source === 'bundled') return t('settings.holidayBundled')
+    if (year.source === 'cached' && year.checkResult === 'error') {
+      return t('settings.holidayCachedWithError', { defaultValue: '已缓存（上次检查失败）' })
+    }
     if (year.checkResult === 'error') return t('settings.holidayError')
     if (year.source === 'cached') return t('settings.holidayCached')
     if (year.checkResult === 'unpublished') return t('settings.holidayNotPublished')
     return t('settings.holidayWaiting')
+  }
+
+  const yearTagColor = (year: HolidayYearStatus): string => {
+    if (year.source === 'bundled') return 'green'
+    if (year.source === 'cached') return year.checkResult === 'error' ? 'orange' : 'green'
+    if (year.checkResult === 'error') return 'red'
+    return 'gold'
   }
 
   return (
@@ -68,7 +86,7 @@ export function HolidayPreferencesCard(): React.JSX.Element {
       {isLoading ? (
         <Spin size="small" />
       ) : error ? (
-        <Alert type="error" showIcon message={t('settings.holidayCacheError')} />
+        <Alert type="error" showIcon title={t('settings.holidayCacheError')} />
       ) : data ? (
         <div className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -89,16 +107,7 @@ export function HolidayPreferencesCard(): React.JSX.Element {
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--ant-color-border-secondary)] pt-4">
             <div className="flex flex-wrap items-center gap-2">
               {data.years.map((year) => (
-                <Tag
-                  key={year.year}
-                  color={
-                    year.checkResult === 'error'
-                      ? 'red'
-                      : year.source === 'unavailable'
-                        ? 'gold'
-                        : 'green'
-                  }
-                >
+                <Tag key={year.year} color={yearTagColor(year)}>
                   {year.year} · {yearLabel(year)}
                   {year.checkedAt
                     ? ` · ${new Date(year.checkedAt).toLocaleString(i18n.language)}`

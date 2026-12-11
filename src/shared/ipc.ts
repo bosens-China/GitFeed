@@ -17,7 +17,8 @@ export const IpcChannels = {
   holidaysGetStatus: 'holidays:getStatus',
   holidaysGetCalendar: 'holidays:getCalendar',
   holidaysSetAutoUpdate: 'holidays:setAutoUpdate',
-  holidaysCheck: 'holidays:check'
+  holidaysCheck: 'holidays:check',
+  holidaysUpdated: 'holidays:updated'
 } as const
 
 export type IpcChannel = (typeof IpcChannels)[keyof typeof IpcChannels]

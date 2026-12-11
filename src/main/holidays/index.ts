@@ -22,9 +22,28 @@ interface HolidayStore {
 
 const BUNDLED_YEAR = 2026
 const BUNDLED_2026 = parseHolidayYear(bundled2026, BUNDLED_YEAR)
-const DATA_URL = 'https://cdn.jsdelivr.net/gh/NateScarlet/holiday-cn@master'
+const DATA_URLS = [
+  'https://cdn.jsdelivr.net/gh/NateScarlet/holiday-cn@master',
+  'https://raw.githubusercontent.com/NateScarlet/holiday-cn/master'
+] as const
+const UNPUBLISHED_RETRY_MS = 24 * 60 * 60 * 1000
+const CACHED_REFRESH_MS = 7 * 24 * 60 * 60 * 1000
 let mutationQueue: Promise<void> = Promise.resolve()
 let checkInFlight: Promise<void> | null = null
+const updateListeners = new Set<() => void>()
+
+export function subscribeHolidayUpdates(listener: () => void): () => void {
+  updateListeners.add(listener)
+  return () => {
+    updateListeners.delete(listener)
+  }
+}
+
+function notifyHolidayUpdated(): void {
+  for (const listener of updateListeners) {
+    listener()
+  }
+}
 
 function storePath(): string {
   return path.join(app.getPath('userData'), 'holidays.json')
@@ -195,10 +214,13 @@ export async function setHolidayAutoUpdate(enabled: boolean): Promise<HolidaySta
   return getHolidayStatus()
 }
 
-async function fetchHolidayYear(year: number): Promise<HolidayYearData | null> {
+async function fetchHolidayYearFromBase(
+  baseUrl: string,
+  year: number
+): Promise<HolidayYearData | null> {
   let response: Response
   try {
-    response = await fetch(`${DATA_URL}/${year}.json`, { signal: AbortSignal.timeout(10_000) })
+    response = await fetch(`${baseUrl}/${year}.json`, { signal: AbortSignal.timeout(10_000) })
   } catch {
     throw new Error(`${year} 年节假日数据连接失败`)
   }
@@ -219,12 +241,28 @@ async function fetchHolidayYear(year: number): Promise<HolidayYearData | null> {
   return data.days.length === 0 ? null : data
 }
 
-async function performCheck(now: Date): Promise<void> {
-  const years = [...new Set([now.getFullYear(), now.getFullYear() + 1])].filter(
+async function fetchHolidayYear(year: number): Promise<HolidayYearData | null> {
+  let lastError: unknown = null
+  for (const baseUrl of DATA_URLS) {
+    try {
+      return await fetchHolidayYearFromBase(baseUrl, year)
+    } catch (error) {
+      lastError = error
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error(`${year} 年节假日数据连接失败`)
+}
+
+function targetRemoteYears(now: Date): number[] {
+  return [...new Set([now.getFullYear(), now.getFullYear() + 1])].filter(
     (year) => year > BUNDLED_YEAR
   )
+}
+
+async function performCheck(now: Date): Promise<void> {
+  const years = targetRemoteYears(now)
   const results = await Promise.allSettled(years.map(fetchHolidayYear))
-  const checkedAt = new Date().toISOString()
+  const checkedAt = now.toISOString()
   await mutateStore((store) => {
     years.forEach((year, index) => {
       const result = results[index]
@@ -239,6 +277,7 @@ async function performCheck(now: Date): Promise<void> {
       }
     })
   })
+  notifyHolidayUpdated()
   const failures = results.filter((result) => result.status === 'rejected')
   if (failures.length > 0) {
     throw new Error(failures.map((result) => String(result.reason)).join('；'))
@@ -253,6 +292,31 @@ export function checkHolidayUpdates(now = new Date()): Promise<void> {
   return checkInFlight
 }
 
-export async function checkHolidayUpdatesIfEnabled(): Promise<void> {
-  if ((await readStore()).autoUpdate) await checkHolidayUpdates()
+export async function checkHolidayUpdatesIfEnabled(now = new Date()): Promise<void> {
+  if ((await readStore()).autoUpdate) await checkHolidayUpdates(now)
+}
+
+export async function shouldAutoCheckHolidays(now = new Date()): Promise<boolean> {
+  const store = await readStore()
+  if (!store.autoUpdate) return false
+
+  const years = targetRemoteYears(now)
+  const nowMs = now.getTime()
+
+  return years.some((year) => {
+    const key = String(year)
+    const cached = store.years[key]
+    const lastChecked = store.checks[key]
+    if (!lastChecked) return true
+    const checkedMs = Date.parse(lastChecked.checkedAt)
+    if (!Number.isFinite(checkedMs)) return true
+    const elapsed = nowMs - checkedMs
+    return cached ? elapsed >= CACHED_REFRESH_MS : elapsed >= UNPUBLISHED_RETRY_MS
+  })
+}
+
+export async function checkHolidayUpdatesIfDue(now = new Date()): Promise<boolean> {
+  if (!(await shouldAutoCheckHolidays(now))) return false
+  await checkHolidayUpdates(now)
+  return true
 }
