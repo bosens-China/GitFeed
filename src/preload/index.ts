@@ -15,6 +15,25 @@ import type {
 } from '@shared/models'
 import type { UpdateCheckResult } from '@shared/update'
 import type { HolidayStatus, HolidayYearData } from '@shared/holidays'
+import type {
+  AiAgUiStreamPayload,
+  AiAuthState,
+  AiModelOption,
+  AiRunCancelResult,
+  AiRunRequest,
+  AiRunStartResult,
+  AiSettings,
+  AiSettingsUpdate,
+  AiSignInResult
+} from '@shared/ai'
+import type {
+  AiCatalogSnapshot,
+  AiConfiguredProvider,
+  AiProviderCatalogRequest,
+  AiProviderModelsRequest,
+  AiProviderModelsResult,
+  AiProviderSaveInput
+} from '@shared/ai-providers'
 
 const api = {
   platform: process.platform,
@@ -57,6 +76,8 @@ const api = {
     ipcRenderer.invoke(IpcChannels.appGetGitStatus),
   checkForUpdates: (): Promise<UpdateCheckResult> =>
     ipcRenderer.invoke(IpcChannels.appCheckForUpdates),
+  openExternal: (url: string): Promise<void> =>
+    ipcRenderer.invoke(IpcChannels.appOpenExternal, url),
   getHolidayStatus: (): Promise<HolidayStatus> => ipcRenderer.invoke(IpcChannels.holidaysGetStatus),
   getHolidayCalendar: (): Promise<HolidayYearData[]> =>
     ipcRenderer.invoke(IpcChannels.holidaysGetCalendar),
@@ -70,6 +91,37 @@ const api = {
     ipcRenderer.on(IpcChannels.holidaysUpdated, wrapped)
     return () => {
       ipcRenderer.removeListener(IpcChannels.holidaysUpdated, wrapped)
+    }
+  },
+  aiGetAuthState: (): Promise<AiAuthState> => ipcRenderer.invoke(IpcChannels.aiGetAuthState),
+  aiSignIn: (): Promise<AiSignInResult> => ipcRenderer.invoke(IpcChannels.aiSignIn),
+  aiSignOut: (): Promise<AiAuthState> => ipcRenderer.invoke(IpcChannels.aiSignOut),
+  aiListModels: (): Promise<AiModelOption[]> => ipcRenderer.invoke(IpcChannels.aiListModels),
+  aiGetSettings: (): Promise<AiSettings> => ipcRenderer.invoke(IpcChannels.aiGetSettings),
+  aiUpdateSettings: (update: AiSettingsUpdate): Promise<AiSettings> =>
+    ipcRenderer.invoke(IpcChannels.aiUpdateSettings, update),
+  aiResetSkill: (): Promise<AiSettings> => ipcRenderer.invoke(IpcChannels.aiResetSkill),
+  aiGetProviderCatalog: (options?: AiProviderCatalogRequest): Promise<AiCatalogSnapshot> =>
+    ipcRenderer.invoke(IpcChannels.aiGetProviderCatalog, options),
+  aiListConfiguredProviders: (): Promise<AiConfiguredProvider[]> =>
+    ipcRenderer.invoke(IpcChannels.aiListConfiguredProviders),
+  aiSaveConfiguredProvider: (input: AiProviderSaveInput): Promise<AiConfiguredProvider> =>
+    ipcRenderer.invoke(IpcChannels.aiSaveConfiguredProvider, input),
+  aiDeleteConfiguredProvider: (providerId: string): Promise<AiConfiguredProvider[]> =>
+    ipcRenderer.invoke(IpcChannels.aiDeleteConfiguredProvider, providerId),
+  aiListProviderModels: (request: AiProviderModelsRequest): Promise<AiProviderModelsResult> =>
+    ipcRenderer.invoke(IpcChannels.aiListProviderModels, request),
+  aiRunStart: (request: AiRunRequest): Promise<AiRunStartResult> =>
+    ipcRenderer.invoke(IpcChannels.aiRunStart, request),
+  aiRunCancel: (runId: string): Promise<AiRunCancelResult> =>
+    ipcRenderer.invoke(IpcChannels.aiRunCancel, runId),
+  onAiAgUiEvent: (listener: (payload: AiAgUiStreamPayload) => void): (() => void) => {
+    const wrapped = (_event: Electron.IpcRendererEvent, payload: AiAgUiStreamPayload): void => {
+      listener(payload)
+    }
+    ipcRenderer.on(IpcChannels.aiAgUiEvent, wrapped)
+    return () => {
+      ipcRenderer.removeListener(IpcChannels.aiAgUiEvent, wrapped)
     }
   }
 }

@@ -15,11 +15,27 @@ export const IpcChannels = {
   appGetVersion: 'app:getVersion',
   appGetGitStatus: 'app:getGitStatus',
   appCheckForUpdates: 'app:checkForUpdates',
+  appOpenExternal: 'app:openExternal',
   holidaysGetStatus: 'holidays:getStatus',
   holidaysGetCalendar: 'holidays:getCalendar',
   holidaysSetAutoUpdate: 'holidays:setAutoUpdate',
   holidaysCheck: 'holidays:check',
-  holidaysUpdated: 'holidays:updated'
+  holidaysUpdated: 'holidays:updated',
+  aiGetAuthState: 'ai:getAuthState',
+  aiSignIn: 'ai:signIn',
+  aiSignOut: 'ai:signOut',
+  aiListModels: 'ai:listModels',
+  aiGetSettings: 'ai:getSettings',
+  aiUpdateSettings: 'ai:updateSettings',
+  aiResetSkill: 'ai:resetSkill',
+  aiGetProviderCatalog: 'ai:getProviderCatalog',
+  aiListConfiguredProviders: 'ai:listConfiguredProviders',
+  aiSaveConfiguredProvider: 'ai:saveConfiguredProvider',
+  aiDeleteConfiguredProvider: 'ai:deleteConfiguredProvider',
+  aiListProviderModels: 'ai:listProviderModels',
+  aiRunStart: 'ai:runStart',
+  aiRunCancel: 'ai:runCancel',
+  aiAgUiEvent: 'ai:aguiEvent'
 } as const
 
 export type IpcChannel = (typeof IpcChannels)[keyof typeof IpcChannels]

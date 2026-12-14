@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
 import { IpcChannels, type IpcChannel } from '@shared/ipc'
 import {
   type AddRepositoryResult,
@@ -24,6 +24,7 @@ import {
   readHolidayCalendar,
   setHolidayAutoUpdate
 } from './holidays'
+import { registerAiIpcHandlers } from './ai/ipc'
 import {
   addRepositoryRecord,
   readWorkbenchState,
@@ -452,6 +453,20 @@ export function registerIpcHandlers(): void {
     return checkForUpdates(app.getVersion())
   })
 
+  registerHandler(IpcChannels.appOpenExternal, async (url: unknown): Promise<void> => {
+    const raw = parseString(url, '外部链接', 2048).trim()
+    let parsed: URL
+    try {
+      parsed = new URL(raw)
+    } catch {
+      throw new Error('外部链接格式无效')
+    }
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      throw new Error('仅支持打开 http 或 https 链接')
+    }
+    await shell.openExternal(parsed.toString())
+  })
+
   registerHandler(IpcChannels.holidaysGetStatus, () => getHolidayStatus())
   registerHandler(IpcChannels.holidaysGetCalendar, () => readHolidayCalendar())
   registerHandler(IpcChannels.holidaysSetAutoUpdate, (enabled: unknown) => {
@@ -462,4 +477,6 @@ export function registerIpcHandlers(): void {
     await checkHolidayUpdates()
     return getHolidayStatus()
   })
+
+  registerAiIpcHandlers()
 }
