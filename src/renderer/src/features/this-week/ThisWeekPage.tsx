@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Alert, Empty, Spin, Tabs, Tag } from 'antd'
-import { FileText, GitCommit } from 'lucide-react'
+import { AlertCircle, AlertTriangle, FileText, GitCommit } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import {
   type AuthorGroup,
@@ -20,6 +19,13 @@ import { collectAuthors, computeStats } from '@shared/commit-utils'
 import { computeHolidayActivityStats, filterRestDayCommits } from '@shared/holiday-calendar'
 import { useWeeklyActivity, useWorkbench } from '@renderer/hooks/useWorkbench'
 import { useHolidayCalendar } from '@renderer/hooks/useHolidayCalendar'
+import { Alert, AlertDescription, AlertTitle } from '@renderer/components/ui/alert'
+import { Badge } from '@renderer/components/ui/badge'
+import { Empty } from '@renderer/components/ui/empty'
+import { Spinner } from '@renderer/components/ui/spinner'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@renderer/components/ui/tabs'
+import { getAiPeriodMeta } from '@renderer/features/ai/chatHelpers'
+import { useRegisterRightPanelAiContext } from '@renderer/features/workspace/RightPanelContext'
 import { AggregatedCommitFeed } from './AggregatedCommitFeed'
 import { RepositoryQueryErrors } from './RepositoryQueryErrors'
 import { ProjectReportTab } from './ProjectReportTab'
@@ -51,7 +57,7 @@ function ThisWeekContent({
   authorGroups,
   saveProjectView
 }: ThisWeekContentProps): React.JSX.Element {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const {
     calendar: holidayCalendar,
     isLoading: holidayLoading,
@@ -167,8 +173,35 @@ function ThisWeekContent({
     [filteredCommits, holidayCalendar, holidaysReady]
   )
 
+  const aiPeriodReportName = getAiPeriodMeta(timeRange.preset, t).reportName
+  const aiContext = useMemo(
+    () => ({
+      scope: {
+        kind: 'project' as const,
+        title: aiPeriodReportName,
+        timeRangeLabel: reportTimeRange.label || currentRepo.name,
+        periodKind: timeRange.preset,
+        repoId: currentRepo.id,
+        repoName: currentRepo.name,
+        language: (i18n.resolvedLanguage?.startsWith('en') ? 'en' : 'zh') as 'zh' | 'en'
+      },
+      commits: filteredCommits,
+      repoNames: { [currentRepo.id]: currentRepo.name }
+    }),
+    [
+      aiPeriodReportName,
+      currentRepo.id,
+      currentRepo.name,
+      filteredCommits,
+      i18n.resolvedLanguage,
+      reportTimeRange.label,
+      timeRange.preset
+    ]
+  )
+  useRegisterRightPanelAiContext(aiContext)
+
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-[var(--ant-color-bg-layout)]">
+    <div className="flex h-full flex-col overflow-hidden bg-transparent">
       <ThisWeekFilterBar
         timeRange={timeRange}
         reportTimeRange={reportTimeRange}
@@ -183,7 +216,7 @@ function ThisWeekContent({
         analysisBranch={analysisBranch}
         onAnalysisBranchChange={setAnalysisBranch}
         isRefreshing={isFetching}
-        onRefresh={() => refetch()}
+        onRefresh={() => void refetch()}
         holidayCalendar={holidayCalendar}
         onlyWorkdays={onlyWorkdays}
         hiddenRestCommitCount={matchingCommits.length - filteredCommits.length}
@@ -192,73 +225,72 @@ function ThisWeekContent({
 
       <div className="min-h-0 flex-1 overflow-auto p-4 md:p-6">
         <RepositoryQueryErrors repos={activityData?.repos} />
-        {error && (
-          <Alert
-            type="error"
-            showIcon
-            className="mb-4"
-            title={t('workbench.loadFailed', { defaultValue: '获取提交数据失败' })}
-            description={error.message}
-          />
-        )}
-        {holidayError && (
-          <Alert type="warning" showIcon className="mb-4" title={t('holidays.loadFailed')} />
-        )}
+        {error ? (
+          <Alert variant="destructive" className="mb-4">
+            <AlertCircle />
+            <div className="min-w-0 flex-1">
+              <AlertTitle>
+                {t('workbench.loadFailed', { defaultValue: '获取提交数据失败' })}
+              </AlertTitle>
+              <AlertDescription>{error.message}</AlertDescription>
+            </div>
+          </Alert>
+        ) : null}
+        {holidayError ? (
+          <Alert variant="warning" className="mb-4">
+            <AlertTriangle />
+            <AlertTitle>{t('holidays.loadFailed')}</AlertTitle>
+          </Alert>
+        ) : null}
 
         {isLoading ? (
           <div className="flex items-center justify-center p-12">
-            <Spin tip={t('workbench.readingData', { defaultValue: '正在读取 Git 数据……' })} />
+            <Spinner label={t('workbench.readingData', { defaultValue: '正在读取 Git 数据……' })} />
           </div>
         ) : (
           <Tabs
-            activeKey={activeTabKey}
-            onChange={(key) => setActiveTabKey(key as ProjectViewTab)}
+            value={activeTabKey}
+            onValueChange={(key) => setActiveTabKey(key as ProjectViewTab)}
             className="mt-1"
-            items={[
-              {
-                key: 'report',
-                label: (
-                  <span className="flex items-center gap-1.5 font-medium">
-                    <FileText size={15} />
-                    {t('thisWeek.tabReport', { defaultValue: '周报' })}
-                  </span>
-                ),
-                children: (
-                  <ProjectReportTab
-                    repoName={currentRepo.name}
-                    timeRangeLabel={reportTimeRange.label}
-                    commits={filteredCommits}
-                    holidayCalendar={holidaysReady ? holidayCalendar : undefined}
-                  />
-                )
-              },
-              {
-                key: 'changes',
-                label: (
-                  <span className="flex items-center gap-1.5 font-medium">
-                    <GitCommit size={15} />
-                    {t('thisWeek.tabChanges', { defaultValue: '相关修改' })}
-                    <Tag className="ml-1 text-xs font-mono" bordered={false}>
-                      {filteredCommits.length}
-                    </Tag>
-                  </span>
-                ),
-                children: (
-                  <div className="flex flex-col gap-3 mt-2">
-                    <StatsHeader
-                      stats={currentStats}
-                      showRepoCount={false}
-                      holidayStats={holidayStats}
-                    />
-                    <AggregatedCommitFeed
-                      commits={filteredCommits}
-                      holidayCalendar={holidayCalendar}
-                    />
-                  </div>
-                )
-              }
-            ]}
-          />
+          >
+            <TabsList>
+              <TabsTrigger value="report">
+                <FileText size={14} />
+                {t('thisWeek.tabReport', { defaultValue: '周报' })}
+              </TabsTrigger>
+              <TabsTrigger value="changes">
+                <GitCommit size={14} />
+                {t('thisWeek.tabChanges', { defaultValue: '相关修改' })}
+                <Badge
+                  variant="secondary"
+                  className="ml-0.5 px-1.5 py-0 font-mono text-[11px] tabular-nums"
+                >
+                  {filteredCommits.length}
+                </Badge>
+              </TabsTrigger>
+            </TabsList>
+
+            <TabsContent value="report" className="mt-2">
+              <ProjectReportTab
+                repoName={currentRepo.name}
+                timeRangeLabel={reportTimeRange.label}
+                periodKind={timeRange.preset}
+                commits={filteredCommits}
+                holidayCalendar={holidaysReady ? holidayCalendar : undefined}
+              />
+            </TabsContent>
+
+            <TabsContent value="changes" className="mt-3">
+              <div className="flex flex-col gap-3">
+                <StatsHeader
+                  stats={currentStats}
+                  showRepoCount={false}
+                  holidayStats={holidayStats}
+                />
+                <AggregatedCommitFeed commits={filteredCommits} holidayCalendar={holidayCalendar} />
+              </div>
+            </TabsContent>
+          </Tabs>
         )}
       </div>
     </div>
@@ -271,8 +303,8 @@ export function ThisWeekPage({ selectedRepoId }: ThisWeekPageProps): React.JSX.E
 
   if (isLoading || !workbench) {
     return (
-      <div className="flex h-full items-center justify-center bg-[var(--ant-color-bg-layout)]">
-        <Spin size="large" />
+      <div className="flex h-full items-center justify-center bg-transparent">
+        <Spinner size="lg" />
       </div>
     )
   }
@@ -280,7 +312,7 @@ export function ThisWeekPage({ selectedRepoId }: ThisWeekPageProps): React.JSX.E
   const currentRepo = workbench.repositories.find((repo) => repo.id === selectedRepoId)
   if (!currentRepo) {
     return (
-      <div className="flex h-full items-center justify-center bg-[var(--ant-color-bg-layout)]">
+      <div className="flex h-full items-center justify-center bg-transparent">
         <Empty
           description={t('thisWeek.repoNotFound', {
             defaultValue: '该项目不存在或已从工作台移除'

@@ -121,7 +121,9 @@ export function CursorTooltipProvider({ children }: { children: ReactNode }): Re
 function shouldSuppressTooltip(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false
   return Boolean(
-    target.closest('button, a, .ant-btn, .ant-collapse, .ant-collapse-content, [role="button"]')
+    target.closest(
+      'button, a, [role="button"], [data-slot="collapsible-trigger"], [data-slot="collapsible-content"]'
+    )
   )
 }
 

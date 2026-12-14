@@ -1,7 +1,7 @@
 import { resolve } from 'path'
 import { defineConfig } from 'electron-vite'
 import react from '@vitejs/plugin-react'
-import UnoCSS from 'unocss/vite'
+import tailwindcss from '@tailwindcss/vite'
 
 const sharedAlias = {
   '@shared': resolve('src/shared')
@@ -35,7 +35,7 @@ export default defineConfig({
       }
     },
     plugins: [
-      UnoCSS(),
+      tailwindcss(),
       react({
         babel: {
           plugins: ['babel-plugin-react-compiler']

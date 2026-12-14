@@ -1,4 +1,3 @@
-import 'virtual:uno.css'
 import './assets/main.css'
 import './i18n'
 

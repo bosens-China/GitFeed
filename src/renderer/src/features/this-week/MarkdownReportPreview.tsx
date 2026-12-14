@@ -1,12 +1,19 @@
-import { Children, isValidElement, useMemo, useState, type ReactNode } from 'react'
-import { Button, Empty, Tooltip } from 'antd'
+import { Children, isValidElement, useMemo, type ReactNode } from 'react'
 import dayjs from 'dayjs'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import { useTranslation } from 'react-i18next'
 import type { CommitItem } from '@shared/models'
 import { commitPreviewLink } from '@shared/markdown'
 import { CursorTooltip } from '@renderer/components/CursorTooltip'
-import { CommitDetailsModal } from '../commits/CommitDetailsModal'
+import { Button } from '@renderer/components/ui/button'
+import { Empty } from '@renderer/components/ui/empty'
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger
+} from '@renderer/components/ui/tooltip'
+import { useCommitInspection } from '../commits/CommitInspectionContext'
 
 interface MarkdownReportPreviewProps {
   markdown: string
@@ -35,7 +42,7 @@ export function MarkdownReportPreview({
   emptyDescription
 }: MarkdownReportPreviewProps): React.JSX.Element {
   const { t } = useTranslation()
-  const [selectedCommit, setSelectedCommit] = useState<CommitItem | null>(null)
+  const { openCommit } = useCommitInspection()
   const commitsByLink = useMemo(
     () => new Map(commits.map((commit) => [commitPreviewLink(commit), commit])),
     [commits]
@@ -44,31 +51,28 @@ export function MarkdownReportPreview({
   if (!markdown.trim()) {
     return (
       <Empty
-        image={Empty.PRESENTED_IMAGE_SIMPLE}
         description={emptyDescription || t('thisWeek.noCommits', { defaultValue: '暂无周报内容' })}
-        className="my-16"
+        className="my-12"
       />
     )
   }
 
   const components: Components = {
     h1: ({ children }) => (
-      <h1 className="mt-2 mb-4 border-b border-[var(--ant-color-border-secondary)] pb-2 text-xl font-bold tracking-tight text-[var(--ant-color-text)]">
+      <h1 className="mt-2 mb-4 border-b border-border pb-2 text-xl font-bold tracking-tight text-foreground">
         {children}
       </h1>
     ),
     h2: ({ children }) => (
-      <h2 className="mt-6 mb-3 border-b border-[var(--ant-color-border-secondary)] pb-1.5 text-base font-bold text-[var(--ant-color-text)]">
+      <h2 className="mt-6 mb-3 border-b border-border pb-1.5 text-base font-bold text-foreground">
         {children}
       </h2>
     ),
     h3: ({ children }) => (
-      <h3 className="mt-4 mb-2 text-sm font-semibold text-[var(--ant-color-primary)]">
-        {children}
-      </h3>
+      <h3 className="mt-4 mb-2 text-sm font-semibold text-primary">{children}</h3>
     ),
     blockquote: ({ children }) => (
-      <blockquote className="mx-0 my-3 rounded-r border-l-3 border-[var(--ant-color-primary)] bg-[var(--ant-color-fill-quaternary)] px-3.5 py-2 font-mono text-xs leading-6 text-[var(--ant-color-text-secondary)] [&>p]:m-0">
+      <blockquote className="mx-0 my-3 rounded-r border-l-3 border-primary bg-muted/60 px-3.5 py-2 font-mono text-xs leading-6 text-muted-foreground [&>p]:m-0">
         {children}
       </blockquote>
     ),
@@ -76,7 +80,7 @@ export function MarkdownReportPreview({
     li: ({ children }) => {
       const commit = findLinkedCommit(children, commitsByLink)
       const item = (
-        <li className="my-1 rounded-md px-2 py-1 list-disc text-sm text-[var(--ant-color-text)] border border-transparent hover:border-[var(--ant-color-border-secondary)] hover:bg-[var(--ant-color-fill-secondary)] transition-all duration-150 cursor-default">
+        <li className="my-1 list-disc rounded-md border border-transparent px-2 py-1 text-sm text-foreground transition-all duration-150 hover:border-border hover:bg-accent/60 cursor-default">
           {children}
         </li>
       )
@@ -88,9 +92,9 @@ export function MarkdownReportPreview({
         item
       )
     },
-    p: ({ children }) => <p className="my-1 text-[var(--ant-color-text)]">{children}</p>,
+    p: ({ children }) => <p className="my-1 text-foreground">{children}</p>,
     pre: ({ children }) => (
-      <pre className="my-2 overflow-auto rounded-md bg-[var(--ant-color-fill-quaternary)] p-3 font-mono text-xs leading-relaxed">
+      <pre className="my-2 overflow-auto rounded-md bg-muted/60 p-3 font-mono text-xs leading-relaxed">
         {children}
       </pre>
     ),
@@ -99,29 +103,49 @@ export function MarkdownReportPreview({
 
       if (commit) {
         return (
-          <Tooltip
-            title={t('commitDetails.openTooltip', {
-              hash: commit.shortHash,
-              defaultValue: `查看提交 ${commit.shortHash} 的详情`
-            })}
-          >
-            <Button
-              type="link"
-              size="small"
-              className="mx-0.5 !h-auto !bg-[var(--ant-color-fill-secondary)] !px-1.5 !py-0.5 font-mono text-xs"
-              onClick={() => setSelectedCommit(commit)}
-            >
-              {commit.shortHash}
-            </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="xs"
+                className="mx-0.5 h-auto rounded bg-secondary px-1.5 py-0.5 font-mono text-xs text-primary hover:bg-accent"
+                onClick={() => openCommit(commit)}
+              >
+                {commit.shortHash}
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>
+              {t('commitDetails.openTooltip', {
+                hash: commit.shortHash,
+                defaultValue: `查看提交 ${commit.shortHash} 的详情`
+              })}
+            </TooltipContent>
           </Tooltip>
         )
       }
 
-      return <a href={href}>{children}</a>
+      if (href && /^https?:\/\//i.test(href)) {
+        return (
+          <a
+            href={href}
+            target="_blank"
+            rel="noreferrer"
+            className="text-primary underline-offset-2 hover:underline"
+            onClick={(event) => {
+              event.preventDefault()
+              void window.api.openExternal(href)
+            }}
+          >
+            {children}
+          </a>
+        )
+      }
+
+      return <span className="text-muted-foreground">{children}</span>
     },
     code: ({ children, className }) => (
       <code
-        className={`${className ?? ''} rounded bg-[var(--ant-color-fill-secondary)] px-1.5 py-0.5 font-mono text-xs text-[var(--ant-color-primary)]`}
+        className={`${className ?? ''} rounded bg-secondary px-1.5 py-0.5 font-mono text-xs text-primary`}
       >
         {children}
       </code>
@@ -129,13 +153,12 @@ export function MarkdownReportPreview({
   }
 
   return (
-    <>
-      <div className="max-w-none cursor-default select-text p-6 font-sans text-sm leading-relaxed text-[var(--ant-color-text)]">
+    <TooltipProvider delayDuration={250}>
+      <div className="max-w-none cursor-default select-text p-6 font-sans text-sm leading-relaxed text-foreground">
         <ReactMarkdown components={components} skipHtml>
           {markdown}
         </ReactMarkdown>
       </div>
-      <CommitDetailsModal commit={selectedCommit} onClose={() => setSelectedCommit(null)} />
-    </>
+    </TooltipProvider>
   )
 }

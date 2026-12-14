@@ -1,9 +1,8 @@
 import { useEffect, useSyncExternalStore, type ReactNode } from 'react'
 import { useLocalStorageState } from 'ahooks'
-import { ConfigProvider, App as AntdApp, theme as antdTheme } from 'antd'
-import zhCN from 'antd/locale/zh_CN'
-import enUS from 'antd/locale/en_US'
 import { useTranslation } from 'react-i18next'
+import { Toaster } from 'sonner'
+import { TooltipProvider } from '@renderer/components/ui/tooltip'
 import { updateDayjsLocale } from '@renderer/i18n'
 import { ThemeContext } from './context'
 import { THEME_MODE_STORAGE_KEY, type ThemeMode } from './types'
@@ -53,21 +52,10 @@ export function ThemeProvider({ children }: ThemeProviderProps): React.JSX.Eleme
 
   return (
     <ThemeContext.Provider value={contextValue}>
-      <ConfigProvider
-        locale={i18n.language.startsWith('zh') ? zhCN : enUS}
-        theme={{
-          algorithm: isDark ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
-          token: {
-            colorBgLayout: isDark ? '#141414' : '#fafafa'
-          },
-          cssVar: { key: 'gitfeed' },
-          hashed: false
-        }}
-      >
-        <AntdApp className="h-full min-h-screen bg-[var(--ant-color-bg-layout)] text-[var(--ant-color-text)]">
-          {children}
-        </AntdApp>
-      </ConfigProvider>
+      <TooltipProvider delayDuration={250}>
+        <div className="h-full min-h-screen bg-background text-foreground">{children}</div>
+        <Toaster richColors position="top-center" theme={isDark ? 'dark' : 'light'} />
+      </TooltipProvider>
     </ThemeContext.Provider>
   )
 }

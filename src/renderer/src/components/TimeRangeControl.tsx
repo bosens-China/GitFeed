@@ -1,10 +1,12 @@
-import { Button, Segmented, Tooltip } from 'antd'
 import { ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react'
 import dayjs from 'dayjs'
 import { useTranslation } from 'react-i18next'
 import type { ResolvedTimeRange, TimeRangePreset, TimeRangeState } from '@shared/models'
 import type { HolidayCalendar } from '@shared/holiday-calendar'
 import { customDayBounds, MAX_TIME_RANGE_OFFSET } from '@shared/time-range'
+import { Button } from '@renderer/components/ui/button'
+import { Segmented } from '@renderer/components/ui/segmented'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui/tooltip'
 import { HolidayRangePicker } from './HolidayRangePicker'
 
 interface TimeRangeControlProps {
@@ -47,32 +49,41 @@ export function TimeRangeControl({
     )
   }
 
+  const prevLabel = t('filterBar.prevPeriod', { defaultValue: '上一周期' })
+  const nextLabel = t('filterBar.nextPeriod', { defaultValue: '下一周期' })
+  const backLabel = t('filterBar.backToCurrent', { defaultValue: '回到当前周期' })
+
   return (
-    <div className="flex min-w-0 flex-wrap items-start gap-2.5">
+    <div className="flex min-w-0 flex-wrap items-center gap-2">
       <div className="max-w-full overflow-x-auto">
-        <Segmented
+        <Segmented<TimeRangePreset>
           value={state.preset}
           options={PRESETS.map((preset) => ({
             label: t(`filterBar.preset_${preset}`),
             value: preset
           }))}
-          onChange={(value) => {
-            const preset = value as TimeRangePreset
+          onChange={(preset) => {
             if (preset === 'custom') selectDates(start.toDate(), end.toDate())
             else onChange({ preset })
           }}
         />
       </div>
 
-      <div className="flex max-w-full items-center gap-1.5">
+      <div className="flex max-w-full items-center gap-1">
         {state.preset !== 'custom' && (
-          <Tooltip title={t('filterBar.prevPeriod', { defaultValue: '上一周期' })}>
-            <Button
-              aria-label={t('filterBar.prevPeriod', { defaultValue: '上一周期' })}
-              icon={<ChevronLeft size={14} />}
-              disabled={offset <= -MAX_TIME_RANGE_OFFSET}
-              onClick={() => stepPeriod(-1)}
-            />
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="outline"
+                size="icon-sm"
+                aria-label={prevLabel}
+                disabled={offset <= -MAX_TIME_RANGE_OFFSET}
+                onClick={() => stepPeriod(-1)}
+              >
+                <ChevronLeft className="size-4" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{prevLabel}</TooltipContent>
           </Tooltip>
         )}
 
@@ -83,26 +94,36 @@ export function TimeRangeControl({
         />
 
         {state.preset !== 'custom' && (
-          <Tooltip title={t('filterBar.nextPeriod', { defaultValue: '下一周期' })}>
-            <Button
-              aria-label={t('filterBar.nextPeriod', { defaultValue: '下一周期' })}
-              icon={<ChevronRight size={14} />}
-              disabled={offset >= MAX_TIME_RANGE_OFFSET}
-              onClick={() => stepPeriod(1)}
-            />
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="outline"
+                size="icon-sm"
+                aria-label={nextLabel}
+                disabled={offset >= MAX_TIME_RANGE_OFFSET}
+                onClick={() => stepPeriod(1)}
+              >
+                <ChevronRight className="size-4" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{nextLabel}</TooltipContent>
           </Tooltip>
         )}
 
         {state.preset !== 'custom' && offset !== 0 && (
-          <Tooltip title={t('filterBar.backToCurrent', { defaultValue: '回到当前周期' })}>
-            <Button
-              type="text"
-              aria-label={t('filterBar.backToCurrent', { defaultValue: '回到当前周期' })}
-              icon={<RotateCcw size={13} />}
-              onClick={() => onChange({ preset: state.preset })}
-            >
-              {t('filterBar.currentPeriod', { defaultValue: '当前' })}
-            </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-label={backLabel}
+                onClick={() => onChange({ preset: state.preset })}
+              >
+                <RotateCcw className="size-3.5" />
+                {t('filterBar.currentPeriod', { defaultValue: '当前' })}
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{backLabel}</TooltipContent>
           </Tooltip>
         )}
       </div>

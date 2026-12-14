@@ -1,8 +1,7 @@
 import { collectAuthors, computeStats } from '@shared/commit-utils'
 import { computeHolidayActivityStats, filterRestDayCommits } from '@shared/holiday-calendar'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Alert, Button, Empty, Input, Spin, Tabs, Tag, Tooltip } from 'antd'
-import { FileText, GitCommit, RefreshCw, Search } from 'lucide-react'
+import { AlertCircle, AlertTriangle, FileText, GitCommit } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import {
   type AuthorGroup,
@@ -21,13 +20,20 @@ import {
 import { resolveTimeRange } from '@shared/time-range'
 import { useWeeklyActivity, useWorkbench } from '@renderer/hooks/useWorkbench'
 import { useHolidayCalendar } from '@renderer/hooks/useHolidayCalendar'
-import { WeeklyChangesFeed } from './WeeklyChangesFeed'
-import { WeeklyReportPreviewCard } from './WeeklyReportPreviewCard'
+import { Alert, AlertDescription, AlertTitle } from '@renderer/components/ui/alert'
+import { Badge } from '@renderer/components/ui/badge'
+import { Button } from '@renderer/components/ui/button'
+import { Empty } from '@renderer/components/ui/empty'
+import { Spinner } from '@renderer/components/ui/spinner'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@renderer/components/ui/tabs'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui/tooltip'
+import { getAiPeriodMeta } from '@renderer/features/ai/chatHelpers'
+import { useRegisterRightPanelAiContext } from '@renderer/features/workspace/RightPanelContext'
 import { StatsHeader } from '../this-week/StatsHeader'
 import { RepositoryQueryErrors } from '../this-week/RepositoryQueryErrors'
-import { ClosingMultiSelect } from '@renderer/components/ClosingMultiSelect'
-import { TimeRangeControl } from '@renderer/components/TimeRangeControl'
-import { WorkdayFilterControl } from '@renderer/components/WorkdayFilterControl'
+import { WeeklyChangesFeed } from './WeeklyChangesFeed'
+import { WeeklyFilterBar } from './WeeklyFilterBar'
+import { WeeklyReportPreviewCard } from './WeeklyReportPreviewCard'
 
 interface WeeklyReportPageProps {
   onNavigateToThisWeek?: () => void
@@ -48,7 +54,7 @@ function WeeklyReportContent({
   saveWeeklyView,
   onNavigateToThisWeek
 }: WeeklyReportContentProps): React.JSX.Element {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const {
     calendar: holidayCalendar,
     isLoading: holidayLoading,
@@ -199,100 +205,62 @@ function WeeklyReportContent({
   const visibleRepoCount =
     effectiveSelectedRepoIds.length > 0 ? effectiveSelectedRepoIds.length : enabledRepos.length
 
+  const aiPeriodReportName = getAiPeriodMeta(timeRange.preset, t).reportName
+  const repoNames = useMemo(
+    () => Object.fromEntries(enabledRepos.map((repo) => [repo.id, repo.name])),
+    [enabledRepos]
+  )
+  const aiContext = useMemo(() => {
+    if (enabledRepos.length === 0) return null
+    return {
+      scope: {
+        kind: 'weekly' as const,
+        title: aiPeriodReportName,
+        timeRangeLabel: reportTimeRange.label || aiPeriodReportName,
+        periodKind: timeRange.preset,
+        layout: reportLayout,
+        language: (i18n.resolvedLanguage?.startsWith('en') ? 'en' : 'zh') as 'zh' | 'en'
+      },
+      commits: filteredCommits,
+      repoNames
+    }
+  }, [
+    aiPeriodReportName,
+    enabledRepos.length,
+    filteredCommits,
+    i18n.resolvedLanguage,
+    repoNames,
+    reportLayout,
+    reportTimeRange.label,
+    timeRange.preset
+  ])
+  useRegisterRightPanelAiContext(aiContext)
+
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-[var(--ant-color-bg-layout)]">
-      {/* 顶部工具栏 */}
-      <div className="relative z-10 flex shrink-0 flex-col gap-3 border-b border-[var(--ant-color-border-secondary)] bg-[var(--ant-color-bg-container)] px-6 py-3.5 shadow-[0_2px_8px_rgba(0,0,0,0.05)] dark:shadow-[0_2px_10px_rgba(0,0,0,0.3)]">
-        {/* 第一行：视图标题与主动作 */}
-        <div className="flex min-h-[32px] items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5">
-            <FileText size={18} className="text-[var(--ant-color-primary)] shrink-0" />
-            <span className="text-base font-semibold text-[var(--ant-color-text)]">
-              {t('nav.weeklyReport', { defaultValue: '周报整理' })}
-            </span>
-            <Tooltip
-              title={t('weeklyReport.activeRepoCountTooltip', {
-                count: visibleRepoCount,
-                defaultValue: `当前有 ${visibleRepoCount} 个项目参与周报`
-              })}
-            >
-              <Tag color="blue" bordered={false} className="m-0 cursor-default font-mono text-xs">
-                {t('stats.repoCountLabel', {
-                  count: visibleRepoCount,
-                  defaultValue: `${visibleRepoCount} 个项目`
-                })}
-              </Tag>
-            </Tooltip>
-          </div>
+    <div className="flex h-full flex-col overflow-hidden bg-transparent">
+      <WeeklyFilterBar
+        visibleRepoCount={visibleRepoCount}
+        showRepoFilter={enabledRepos.length > 1}
+        repoOptions={repoOptions}
+        selectedRepoIds={effectiveSelectedRepoIds}
+        onSelectedRepoIdsChange={(ids) => setSelectedRepoIds(ids.length > 0 ? ids : null)}
+        timeRange={timeRange}
+        reportTimeRange={reportTimeRange}
+        onTimeRangeChange={setTimeRange}
+        holidayCalendar={holidayCalendar}
+        onlyWorkdays={onlyWorkdays}
+        hiddenRestCommitCount={matchingCommits.length - filteredCommits.length}
+        onOnlyWorkdaysChange={setOnlyWorkdays}
+        authorOptions={authorOptions}
+        hasAuthorGroups={authorGroups.length > 0}
+        selectedAuthors={effectiveSelectedAuthors}
+        onSelectedAuthorsChange={setSelectedAuthors}
+        searchKeyword={searchKeyword}
+        onSearchKeywordChange={setSearchKeyword}
+        isRefreshing={isFetching}
+        onRefresh={() => void refetch()}
+      />
 
-          <div className="flex items-center gap-2">
-            <Tooltip title={t('filterBar.refresh', { defaultValue: '刷新数据' })}>
-              <Button
-                icon={<RefreshCw size={14} className={isFetching ? 'animate-spin' : ''} />}
-                loading={isFetching}
-                onClick={() => refetch()}
-              >
-                {t('filterBar.refresh', { defaultValue: '刷新' })}
-              </Button>
-            </Tooltip>
-          </div>
-        </div>
-
-        {/* 时间筛选与提交筛选分行排列 */}
-        <div className="flex flex-col gap-3">
-          <TimeRangeControl
-            state={timeRange}
-            range={reportTimeRange}
-            calendar={holidayCalendar}
-            onChange={setTimeRange}
-          />
-
-          <div className="flex flex-wrap items-center gap-3">
-            <WorkdayFilterControl
-              checked={onlyWorkdays}
-              hiddenCount={matchingCommits.length - filteredCommits.length}
-              onChange={setOnlyWorkdays}
-            />
-            {enabledRepos.length > 1 && (
-              <ClosingMultiSelect
-                allowClear
-                maxTagCount="responsive"
-                className="w-48 max-w-full"
-                placeholder={t('filterBar.filterRepos', { defaultValue: '全部参与项目' })}
-                value={effectiveSelectedRepoIds}
-                options={repoOptions}
-                onChange={(ids) => setSelectedRepoIds(ids.length > 0 ? ids : null)}
-              />
-            )}
-            <ClosingMultiSelect
-              allowClear
-              maxTagCount="responsive"
-              className="w-52 max-w-full"
-              placeholder={
-                authorGroups.length > 0
-                  ? t('filterBar.filterAuthorsOrGroups', { defaultValue: '全部分组或作者' })
-                  : t('filterBar.filterAuthors', { defaultValue: '全部作者' })
-              }
-              value={effectiveSelectedAuthors}
-              options={authorOptions}
-              onChange={setSelectedAuthors}
-              loading={isFetching}
-              notFoundContent={t('filterBar.noAuthors', { defaultValue: '当前范围暂无作者' })}
-            />
-
-            <Input
-              placeholder={t('thisWeek.searchPlaceholder', { defaultValue: '搜索提交信息……' })}
-              prefix={<Search size={14} className="text-[var(--ant-color-text-quaternary)]" />}
-              value={searchKeyword}
-              onChange={(e) => setSearchKeyword(e.target.value)}
-              allowClear
-              className="w-56"
-            />
-          </div>
-        </div>
-      </div>
-
-      {/* 主体工作区 */}
       <div className="min-h-0 flex-1 overflow-auto p-4 md:p-6">
         {enabledRepos.length === 0 ? (
           <Empty
@@ -301,91 +269,99 @@ function WeeklyReportContent({
               defaultValue:
                 '暂无参与周报的本地项目。请前往“项目概览”添加本地 Git 仓库并开启“参与周报”。'
             })}
-          >
-            {onNavigateToThisWeek && (
-              <Button type="primary" onClick={onNavigateToThisWeek}>
-                {t('welcome.backToOverview', { defaultValue: '返回项目概览' })}
-              </Button>
-            )}
-          </Empty>
+            action={
+              onNavigateToThisWeek ? (
+                <Button size="sm" onClick={onNavigateToThisWeek}>
+                  {t('welcome.backToOverview', { defaultValue: '返回项目概览' })}
+                </Button>
+              ) : undefined
+            }
+          />
         ) : (
           <>
             <RepositoryQueryErrors repos={activityData?.repos} />
-            {error && (
-              <Alert
-                type="error"
-                showIcon
-                className="mb-4"
-                title={t('workbench.loadFailed', { defaultValue: '获取提交数据失败' })}
-                description={error.message}
-              />
-            )}
-            {holidayError && (
-              <Alert type="warning" showIcon className="mb-4" title={t('holidays.loadFailed')} />
-            )}
+            {error ? (
+              <Alert variant="destructive" className="mb-4">
+                <AlertCircle />
+                <div className="min-w-0 flex-1">
+                  <AlertTitle>
+                    {t('workbench.loadFailed', { defaultValue: '获取提交数据失败' })}
+                  </AlertTitle>
+                  <AlertDescription>{error.message}</AlertDescription>
+                </div>
+              </Alert>
+            ) : null}
+            {holidayError ? (
+              <Alert variant="warning" className="mb-4">
+                <AlertTriangle />
+                <AlertTitle>{t('holidays.loadFailed')}</AlertTitle>
+              </Alert>
+            ) : null}
 
             {isLoading ? (
               <div className="flex items-center justify-center p-12">
-                <Spin tip={t('workbench.readingData', { defaultValue: '正在读取 Git 数据……' })} />
+                <Spinner
+                  label={t('workbench.readingData', { defaultValue: '正在读取 Git 数据……' })}
+                />
               </div>
             ) : (
               <Tabs
-                activeKey={activeTabKey}
-                onChange={(key) => setActiveTabKey(key as ProjectViewTab)}
+                value={activeTabKey}
+                onValueChange={(key) => setActiveTabKey(key as ProjectViewTab)}
                 className="mt-1"
-                items={[
-                  {
-                    key: 'report',
-                    label: (
-                      <span className="flex items-center gap-1.5 font-medium">
-                        <FileText size={15} />
-                        {t('thisWeek.tabReport', { defaultValue: '周报' })}
-                      </span>
-                    ),
-                    children: (
-                      <WeeklyReportPreviewCard
-                        commits={filteredCommits}
-                        timeRangeLabel={reportTimeRange.label}
-                        layout={reportLayout}
-                        onLayoutChange={setReportLayout}
-                        holidayCalendar={holidaysReady ? holidayCalendar : undefined}
-                      />
-                    )
-                  },
-                  {
-                    key: 'changes',
-                    label: (
-                      <span className="flex items-center gap-1.5 font-medium">
-                        <GitCommit size={15} />
-                        {t('thisWeek.tabChanges', { defaultValue: '相关修改' })}
-                        <Tooltip
-                          title={t('weeklyReport.commitCountTooltip', {
-                            count: filteredCommits.length,
-                            defaultValue: `当前筛选范围内共 ${filteredCommits.length} 次提交`
-                          })}
+              >
+                <TabsList>
+                  <TabsTrigger value="report">
+                    <FileText size={14} />
+                    {t('thisWeek.tabReport', { defaultValue: '周报' })}
+                  </TabsTrigger>
+                  <TabsTrigger value="changes">
+                    <GitCommit size={14} />
+                    {t('thisWeek.tabChanges', { defaultValue: '相关修改' })}
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Badge
+                          variant="secondary"
+                          className="ml-0.5 cursor-default px-1.5 py-0 font-mono text-[11px] tabular-nums"
                         >
-                          <Tag className="ml-1 cursor-default text-xs font-mono" bordered={false}>
-                            {filteredCommits.length}
-                          </Tag>
-                        </Tooltip>
-                      </span>
-                    ),
-                    children: (
-                      <div className="flex flex-col gap-3 mt-2">
-                        <StatsHeader
-                          stats={filteredStats}
-                          showRepoCount={true}
-                          holidayStats={holidayStats}
-                        />
-                        <WeeklyChangesFeed
-                          commits={filteredCommits}
-                          holidayCalendar={holidayCalendar}
-                        />
-                      </div>
-                    )
-                  }
-                ]}
-              />
+                          {filteredCommits.length}
+                        </Badge>
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        {t('weeklyReport.commitCountTooltip', {
+                          count: filteredCommits.length,
+                          defaultValue: `当前筛选范围内共 ${filteredCommits.length} 次提交`
+                        })}
+                      </TooltipContent>
+                    </Tooltip>
+                  </TabsTrigger>
+                </TabsList>
+
+                <TabsContent value="report" className="mt-2">
+                  <WeeklyReportPreviewCard
+                    commits={filteredCommits}
+                    timeRangeLabel={reportTimeRange.label}
+                    periodKind={timeRange.preset}
+                    layout={reportLayout}
+                    onLayoutChange={setReportLayout}
+                    holidayCalendar={holidaysReady ? holidayCalendar : undefined}
+                  />
+                </TabsContent>
+
+                <TabsContent value="changes" className="mt-3">
+                  <div className="flex flex-col gap-3">
+                    <StatsHeader
+                      stats={filteredStats}
+                      showRepoCount={true}
+                      holidayStats={holidayStats}
+                    />
+                    <WeeklyChangesFeed
+                      commits={filteredCommits}
+                      holidayCalendar={holidayCalendar}
+                    />
+                  </div>
+                </TabsContent>
+              </Tabs>
             )}
           </>
         )}
@@ -406,8 +382,8 @@ export function WeeklyReportPage({
 
   if (isLoading || !workbench) {
     return (
-      <div className="flex h-full items-center justify-center bg-[var(--ant-color-bg-layout)]">
-        <Spin size="large" />
+      <div className="flex h-full items-center justify-center bg-transparent">
+        <Spinner size="lg" />
       </div>
     )
   }

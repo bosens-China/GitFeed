@@ -1,12 +1,25 @@
-import { Button, Input, Select, Tag, Tooltip } from 'antd'
-import { FolderGit2, GitBranch, RefreshCw, Search } from 'lucide-react'
+import { useMemo } from 'react'
+import { FolderGit2, GitBranch, RefreshCw, Search, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { RepositoryRecord, ResolvedTimeRange, TimeRangeState } from '@shared/models'
 import type { AuthorFilterSelectOption } from '@shared/author-groups'
+import type { HolidayCalendar } from '@shared/holiday-calendar'
 import { ClosingMultiSelect } from '@renderer/components/ClosingMultiSelect'
 import { TimeRangeControl } from '@renderer/components/TimeRangeControl'
 import { WorkdayFilterControl } from '@renderer/components/WorkdayFilterControl'
-import type { HolidayCalendar } from '@shared/holiday-calendar'
+import { Badge } from '@renderer/components/ui/badge'
+import { Button } from '@renderer/components/ui/button'
+import { Input } from '@renderer/components/ui/input'
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectSeparator,
+  SelectTrigger
+} from '@renderer/components/ui/select'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui/tooltip'
 
 const CONFIGURED_BRANCHES_VALUE = '\u0000configured-branches'
 
@@ -57,174 +70,90 @@ export function ThisWeekFilterBar({
   const availableBranches = currentRepo?.availableBranches ?? []
   const allBranches = Array.from(new Set([...configuredBranches, ...availableBranches]))
   const otherBranches = allBranches.filter((b) => !configuredBranches.includes(b))
+  const selectValue = analysisBranch ?? CONFIGURED_BRANCHES_VALUE
 
-  // 构建分支下拉选项（分组展示，清晰呈现已追踪分支与其它分支）
-  const branchSelectOptions = [
-    ...(configuredBranches.length <= 1
-      ? [
-          {
-            label: (
-              <div className="flex items-center justify-between gap-2 py-0.5">
-                <span className="flex items-center gap-1.5 font-mono text-xs">
-                  <GitBranch size={13} className="text-[var(--ant-color-primary)] shrink-0" />
-                  <span className="font-medium">
-                    {configuredBranches[0] ??
-                      t('filterBar.defaultBranch', { defaultValue: '默认分支' })}
-                  </span>
-                </span>
-                <Tag
-                  color="blue"
-                  bordered={false}
-                  className="m-0 text-[10px] px-1.5 py-0 leading-4"
-                >
-                  {t('filterBar.trackedTag', { defaultValue: '追踪' })}
-                </Tag>
-              </div>
-            ),
-            value: CONFIGURED_BRANCHES_VALUE
-          }
-        ]
-      : [
-          {
-            label: (
-              <div className="flex items-center justify-between gap-2 py-0.5">
-                <span className="flex items-center gap-1.5 font-medium text-xs">
-                  <GitBranch size={13} className="text-[var(--ant-color-primary)] shrink-0" />
-                  <span>{t('filterBar.allTrackedBranches', { defaultValue: '全部追踪分支' })}</span>
-                </span>
-                <Tag
-                  color="blue"
-                  bordered={false}
-                  className="m-0 font-mono text-[10px] px-1.5 py-0 leading-4"
-                >
-                  {configuredBranches.length}
-                </Tag>
-              </div>
-            ),
-            value: CONFIGURED_BRANCHES_VALUE
-          },
-          {
-            label: t('filterBar.groupConfigured', { defaultValue: '已配置分析分支' }),
-            title: 'configured-group',
-            options: configuredBranches.map((b) => ({
-              label: (
-                <div className="flex items-center justify-between gap-2 py-0.5">
-                  <span className="flex items-center gap-1.5 font-mono text-xs">
-                    <GitBranch size={13} className="text-gray-400 shrink-0" />
-                    <span>{b}</span>
-                  </span>
-                  <Tag
-                    color="blue"
-                    bordered={false}
-                    className="m-0 text-[10px] px-1.5 py-0 leading-4"
-                  >
-                    {t('filterBar.trackedTag', { defaultValue: '追踪' })}
-                  </Tag>
-                </div>
-              ),
-              value: b
+  const flatAuthorOptions = useMemo(
+    () =>
+      authorOptions.flatMap((opt) =>
+        'options' in opt
+          ? opt.options.map((child) => ({
+              label: child.label,
+              value: child.value,
+              group: opt.label
             }))
-          }
-        ]),
-    ...(otherBranches.length > 0
-      ? [
-          {
-            label: t('filterBar.groupOtherBranches', { defaultValue: '其他本地分支' }),
-            title: 'other-branches-group',
-            options: otherBranches.map((b) => ({
-              label: (
-                <div className="flex items-center gap-1.5 py-0.5 font-mono text-xs">
-                  <GitBranch size={13} className="text-gray-400 shrink-0" />
-                  <span>{b}</span>
-                </div>
-              ),
-              value: b
-            }))
-          }
-        ]
-      : [])
-  ]
+          : [{ label: opt.label, value: opt.value }]
+      ),
+    [authorOptions]
+  )
 
-  const renderBranchLabel = (props: {
-    label: React.ReactNode
-    value: unknown
-  }): React.ReactNode => {
-    if (props.value === CONFIGURED_BRANCHES_VALUE) {
+  const renderSelectedBranchSummary = (): React.JSX.Element => {
+    if (selectValue === CONFIGURED_BRANCHES_VALUE) {
       if (configuredBranches.length === 1) {
         return (
-          <span className="flex items-center gap-1.5 min-w-0">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <GitBranch size={13} className="shrink-0 text-primary" />
             <span className="truncate font-mono text-xs font-medium">{configuredBranches[0]}</span>
-            <Tag
-              color="blue"
-              bordered={false}
-              className="m-0 text-[10px] px-1.5 py-0 leading-4 shrink-0"
-            >
+            <Badge variant="default" className="shrink-0 px-1.5 py-0 text-[10px] leading-4">
               {t('filterBar.trackedTag', { defaultValue: '追踪' })}
-            </Tag>
-          </span>
+            </Badge>
+          </div>
         )
       }
       if (configuredBranches.length > 1) {
         return (
-          <span className="flex items-center gap-1.5 min-w-0">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <GitBranch size={13} className="shrink-0 text-primary" />
             <span className="truncate text-xs font-medium">
               {t('filterBar.allTrackedBranches', { defaultValue: '全部追踪分支' })}
             </span>
-            <Tag
-              color="blue"
-              bordered={false}
-              className="m-0 font-mono text-[10px] px-1 py-0 leading-4 shrink-0"
+            <Badge
+              variant="default"
+              className="shrink-0 px-1.5 py-0 font-mono text-[10px] leading-4 tabular-nums"
             >
               {configuredBranches.length}
-            </Tag>
-          </span>
+            </Badge>
+          </div>
         )
       }
       return (
-        <span className="text-xs">
-          {t('filterBar.defaultBranch', { defaultValue: '默认分支' })}
-        </span>
+        <div className="flex min-w-0 items-center gap-1.5">
+          <GitBranch size={13} className="shrink-0 text-primary" />
+          <span className="truncate text-xs">
+            {t('filterBar.defaultBranch', { defaultValue: '默认分支' })}
+          </span>
+        </div>
       )
     }
 
-    const branchName = String(props.value)
-    const isConfigured = configuredBranches.includes(branchName)
-
+    const isConfigured = configuredBranches.includes(selectValue)
     return (
-      <span className="flex items-center gap-1.5 min-w-0">
-        <span className="truncate font-mono text-xs font-medium">{branchName}</span>
+      <div className="flex min-w-0 items-center gap-1.5">
+        <GitBranch size={13} className="shrink-0 text-primary" />
+        <span className="truncate font-mono text-xs font-medium">{selectValue}</span>
         {isConfigured ? (
-          <Tag
-            color="blue"
-            bordered={false}
-            className="m-0 text-[10px] px-1.5 py-0 leading-4 shrink-0"
-          >
+          <Badge variant="default" className="shrink-0 px-1.5 py-0 text-[10px] leading-4">
             {t('filterBar.trackedTag', { defaultValue: '追踪' })}
-          </Tag>
+          </Badge>
         ) : (
-          <Tag
-            color="orange"
-            bordered={false}
-            className="m-0 text-[10px] px-1.5 py-0 leading-4 shrink-0"
-          >
+          <Badge variant="warning" className="shrink-0 px-1.5 py-0 text-[10px] leading-4">
             {t('filterBar.temporaryTag', { defaultValue: '临时' })}
-          </Tag>
+          </Badge>
         )}
-      </span>
+      </div>
     )
   }
 
   return (
-    <div className="relative z-10 flex shrink-0 flex-col gap-3 border-b border-[var(--ant-color-border-secondary)] bg-[var(--ant-color-bg-container)] px-6 py-3.5 shadow-[0_2px_8px_rgba(0,0,0,0.05)] dark:shadow-[0_2px_10px_rgba(0,0,0,0.3)]">
+    <div className="relative z-10 flex shrink-0 flex-col gap-3 border-b border-border bg-card px-6 py-3.5">
       {/* 第一行：工程上下文与核心操作区 */}
-      <div className="flex min-h-[32px] items-center justify-between gap-4">
-        <div className="flex items-center gap-3 min-w-0">
+      <div className="flex min-h-8 items-center justify-between gap-4">
+        <div className="flex min-w-0 items-center gap-3">
           {currentRepo ? (
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="flex items-center gap-2 min-w-0">
-                <FolderGit2 size={18} className="text-[var(--ant-color-primary)] shrink-0" />
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="flex min-w-0 items-center gap-2">
+                <FolderGit2 size={18} className="shrink-0 text-primary" />
                 <span
-                  className="font-semibold text-base text-[var(--ant-color-text)] truncate max-w-xs"
+                  className="max-w-xs truncate text-base font-semibold text-foreground"
                   title={currentRepo.name}
                 >
                   {currentRepo.name}
@@ -233,37 +162,132 @@ export function ThisWeekFilterBar({
 
               {onAnalysisBranchChange ? (
                 <>
-                  <span className="h-4 w-px bg-[var(--ant-color-border-secondary)] shrink-0" />
-                  <Tooltip
-                    title={t('filterBar.analysisBranchHint', {
-                      defaultValue:
-                        '仅切换当前页面的分析范围，不会执行 git checkout 或修改本地仓库。'
-                    })}
-                  >
-                    <Select
-                      aria-label={t('filterBar.analysisBranch', { defaultValue: '查看分支' })}
-                      className="min-w-[150px] max-w-[260px]"
-                      value={analysisBranch ?? CONFIGURED_BRANCHES_VALUE}
-                      prefix={
-                        <GitBranch
-                          size={13}
-                          className="text-[var(--ant-color-primary)] opacity-80 shrink-0"
-                        />
-                      }
-                      options={branchSelectOptions}
-                      labelRender={renderBranchLabel}
-                      onChange={(branch) =>
-                        onAnalysisBranchChange(branch === CONFIGURED_BRANCHES_VALUE ? null : branch)
-                      }
-                    />
+                  <span className="h-4 w-px shrink-0 bg-border" />
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <div>
+                        <Select
+                          value={selectValue}
+                          onValueChange={(branch) =>
+                            onAnalysisBranchChange(
+                              branch === CONFIGURED_BRANCHES_VALUE ? null : branch
+                            )
+                          }
+                        >
+                          <SelectTrigger
+                            size="sm"
+                            aria-label={t('filterBar.analysisBranch', { defaultValue: '查看分支' })}
+                            className="w-auto min-w-[150px] max-w-[260px]"
+                          >
+                            {renderSelectedBranchSummary()}
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectGroup>
+                              <SelectItem value={CONFIGURED_BRANCHES_VALUE}>
+                                {configuredBranches.length <= 1 ? (
+                                  <span className="inline-flex items-center gap-1.5 font-mono">
+                                    <GitBranch size={13} className="shrink-0 text-primary" />
+                                    <span className="font-medium">
+                                      {configuredBranches[0] ??
+                                        t('filterBar.defaultBranch', { defaultValue: '默认分支' })}
+                                    </span>
+                                    <Badge
+                                      variant="default"
+                                      className="px-1.5 py-0 text-[10px] leading-4"
+                                    >
+                                      {t('filterBar.trackedTag', { defaultValue: '追踪' })}
+                                    </Badge>
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1.5 font-medium">
+                                    <GitBranch size={13} className="shrink-0 text-primary" />
+                                    <span>
+                                      {t('filterBar.allTrackedBranches', {
+                                        defaultValue: '全部追踪分支'
+                                      })}
+                                    </span>
+                                    <Badge
+                                      variant="default"
+                                      className="px-1.5 py-0 font-mono text-[10px] leading-4 tabular-nums"
+                                    >
+                                      {configuredBranches.length}
+                                    </Badge>
+                                  </span>
+                                )}
+                              </SelectItem>
+                            </SelectGroup>
+
+                            {configuredBranches.length > 1 ? (
+                              <>
+                                <SelectSeparator />
+                                <SelectGroup>
+                                  <SelectLabel>
+                                    {t('filterBar.groupConfigured', {
+                                      defaultValue: '已配置分析分支'
+                                    })}
+                                  </SelectLabel>
+                                  {configuredBranches.map((branch) => (
+                                    <SelectItem key={branch} value={branch}>
+                                      <span className="inline-flex items-center gap-1.5 font-mono">
+                                        <GitBranch
+                                          size={13}
+                                          className="shrink-0 text-muted-foreground"
+                                        />
+                                        <span>{branch}</span>
+                                        <Badge
+                                          variant="default"
+                                          className="px-1.5 py-0 text-[10px] leading-4"
+                                        >
+                                          {t('filterBar.trackedTag', { defaultValue: '追踪' })}
+                                        </Badge>
+                                      </span>
+                                    </SelectItem>
+                                  ))}
+                                </SelectGroup>
+                              </>
+                            ) : null}
+
+                            {otherBranches.length > 0 ? (
+                              <>
+                                <SelectSeparator />
+                                <SelectGroup>
+                                  <SelectLabel>
+                                    {t('filterBar.groupOtherBranches', {
+                                      defaultValue: '其他本地分支'
+                                    })}
+                                  </SelectLabel>
+                                  {otherBranches.map((branch) => (
+                                    <SelectItem key={branch} value={branch}>
+                                      <span className="inline-flex items-center gap-1.5 font-mono">
+                                        <GitBranch
+                                          size={13}
+                                          className="shrink-0 text-muted-foreground"
+                                        />
+                                        <span>{branch}</span>
+                                      </span>
+                                    </SelectItem>
+                                  ))}
+                                </SelectGroup>
+                              </>
+                            ) : null}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      {t('filterBar.analysisBranchHint', {
+                        defaultValue:
+                          '仅切换当前页面的分析范围，不会执行 git checkout 或修改本地仓库。'
+                      })}
+                    </TooltipContent>
                   </Tooltip>
                 </>
               ) : null}
             </div>
           ) : (
             <div className="flex items-center gap-2.5">
-              <FolderGit2 size={18} className="text-[var(--ant-color-primary)] shrink-0" />
-              <span className="text-base font-semibold text-[var(--ant-color-text)]">
+              <FolderGit2 size={18} className="shrink-0 text-primary" />
+              <span className="text-base font-semibold text-foreground">
                 {t('thisWeek.currentRepo', { defaultValue: '当前项目' })}
               </span>
             </div>
@@ -272,20 +296,20 @@ export function ThisWeekFilterBar({
 
         {/* 右侧核心动作 */}
         <div className="flex items-center gap-2">
-          <Tooltip title={t('filterBar.refresh', { defaultValue: '刷新数据' })}>
-            <Button
-              icon={<RefreshCw size={14} className={isRefreshing ? 'animate-spin' : ''} />}
-              loading={isRefreshing}
-              onClick={onRefresh}
-            >
-              {t('filterBar.refresh', { defaultValue: '刷新' })}
-            </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button variant="outline" size="sm" disabled={isRefreshing} onClick={onRefresh}>
+                <RefreshCw size={14} className={isRefreshing ? 'animate-spin' : ''} />
+                {t('filterBar.refresh', { defaultValue: '刷新' })}
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{t('filterBar.refresh', { defaultValue: '刷新数据' })}</TooltipContent>
           </Tooltip>
         </div>
       </div>
 
       {/* 时间筛选与提交筛选分行排列 */}
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-2.5">
         <TimeRangeControl
           state={timeRange}
           range={reportTimeRange}
@@ -293,15 +317,14 @@ export function ThisWeekFilterBar({
           onChange={onTimeRangeChange}
         />
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <WorkdayFilterControl
             checked={onlyWorkdays}
             hiddenCount={hiddenRestCommitCount}
             onChange={onOnlyWorkdaysChange}
           />
           <ClosingMultiSelect
-            allowClear
-            maxTagCount="responsive"
+            maxTagCount={2}
             className="w-52 max-w-full"
             placeholder={
               hasAuthorGroups
@@ -309,20 +332,34 @@ export function ThisWeekFilterBar({
                 : t('filterBar.filterAuthors', { defaultValue: '全部作者' })
             }
             value={selectedAuthors}
-            options={authorOptions}
+            options={flatAuthorOptions}
             onChange={onSelectedAuthorsChange}
-            loading={isRefreshing}
-            notFoundContent={t('filterBar.noAuthors', { defaultValue: '当前范围暂无作者' })}
+            emptyText={t('filterBar.noAuthors', { defaultValue: '当前范围暂无作者' })}
           />
 
-          <Input
-            placeholder={t('thisWeek.searchPlaceholder', { defaultValue: '搜索提交信息……' })}
-            prefix={<Search size={14} className="text-[var(--ant-color-text-quaternary)]" />}
-            value={searchKeyword}
-            onChange={(e) => onSearchKeywordChange(e.target.value)}
-            allowClear
-            className="w-56"
-          />
+          <div className="relative w-56 max-w-full">
+            <Search
+              size={14}
+              className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground"
+            />
+            <Input
+              inputSize="sm"
+              placeholder={t('thisWeek.searchPlaceholder', { defaultValue: '搜索提交信息……' })}
+              value={searchKeyword}
+              onChange={(e) => onSearchKeywordChange(e.target.value)}
+              className="pr-7 pl-8"
+            />
+            {searchKeyword ? (
+              <button
+                type="button"
+                aria-label={t('common.clear', { defaultValue: '清除' })}
+                onClick={() => onSearchKeywordChange('')}
+                className="absolute top-1/2 right-2 -translate-y-1/2 cursor-pointer rounded p-0.5 text-muted-foreground hover:text-foreground"
+              >
+                <X size={13} />
+              </button>
+            ) : null}
+          </div>
         </div>
       </div>
     </div>

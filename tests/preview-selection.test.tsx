@@ -10,18 +10,28 @@ const { select, clicks, timestamps } = vi.hoisted(() => ({
   clicks: [] as Array<() => void>,
   timestamps: [] as string[]
 }))
-// 只替换状态落点和 UI 外壳，运行真实 Markdown 解析及按钮回调。
-vi.mock('react', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('react')>()),
-  useState: () => [null, select]
+// 只替换提交检查上下文和 UI 外壳，运行真实 Markdown 解析及按钮回调。
+vi.mock('../src/renderer/src/features/commits/CommitInspectionContext', () => ({
+  useCommitInspection: () => ({
+    selection: null,
+    openCommit: select,
+    closeCommit: vi.fn()
+  })
 }))
-vi.mock('antd', () => ({
+vi.mock('../src/renderer/src/components/ui/button', () => ({
   Button: ({ children, onClick }: { children: ReactNode; onClick: () => void }) => {
     clicks.push(onClick)
     return createElement('button', null, children)
-  },
-  Empty: () => null,
-  Tooltip: ({ children }: { children: ReactNode }) => children
+  }
+}))
+vi.mock('../src/renderer/src/components/ui/empty', () => ({
+  Empty: () => null
+}))
+vi.mock('../src/renderer/src/components/ui/tooltip', () => ({
+  TooltipProvider: ({ children }: { children: ReactNode }) => children,
+  Tooltip: ({ children }: { children: ReactNode }) => children,
+  TooltipTrigger: ({ children }: { children: ReactNode }) => children,
+  TooltipContent: () => null
 }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 vi.mock('../src/renderer/src/components/CursorTooltip', () => ({
@@ -29,9 +39,6 @@ vi.mock('../src/renderer/src/components/CursorTooltip', () => ({
     timestamps.push(title)
     return children
   }
-}))
-vi.mock('../src/renderer/src/features/commits/CommitDetailsModal', () => ({
-  CommitDetailsModal: () => null
 }))
 const commit: CommitItem = {
   hash: 'abcdef1234567890123456789012345678901234',

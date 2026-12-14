@@ -1,8 +1,11 @@
 import { useState } from 'react'
-import { Spin, Tabs, Tag } from 'antd'
-import { Info, Settings, Sliders, Users } from 'lucide-react'
+import { Info, Settings, Sliders, Sparkles, Users } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { Badge } from '@renderer/components/ui/badge'
+import { Spinner } from '@renderer/components/ui/spinner'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@renderer/components/ui/tabs'
 import { useWorkbench } from '@renderer/hooks/useWorkbench'
+import { AiSettingsSection } from '../ai/AiSettingsSection'
 import { AboutAndDiagnosticsCard } from './AboutAndDiagnosticsCard'
 import { AuthorGroupsCard } from './AuthorGroupsCard'
 import { GeneralPreferencesCard } from './GeneralPreferencesCard'
@@ -15,76 +18,71 @@ export function SettingsPage(): React.JSX.Element {
 
   if (isLoading || !workbench) {
     return (
-      <div className="flex h-full items-center justify-center">
-        <Spin size="large" />
+      <div className="flex h-full items-center justify-center bg-background">
+        <Spinner size="lg" />
       </div>
     )
   }
 
-  const tabItems = [
-    {
-      key: 'groups',
-      label: (
-        <span className="flex items-center gap-2 font-medium">
-          <Users size={16} />
-          {t('settings.tabs.authorGroups', { defaultValue: '角色分组' })}
-          {workbench.authorGroups.length > 0 && (
-            <Tag bordered={false} color="blue" className="ml-0.5 font-mono text-xs">
-              {workbench.authorGroups.length}
-            </Tag>
-          )}
-        </span>
-      ),
-      children: <AuthorGroupsCard authorGroups={workbench.authorGroups} />
-    },
-    {
-      key: 'preferences',
-      label: (
-        <span className="flex items-center gap-2 font-medium">
-          <Sliders size={16} />
-          {t('settings.tabs.preferences', { defaultValue: '通用偏好' })}
-        </span>
-      ),
-      children: (
-        <div className="flex flex-col gap-4">
-          <GeneralPreferencesCard />
-          <HolidayPreferencesCard />
-        </div>
-      )
-    },
-    {
-      key: 'about',
-      label: (
-        <span className="flex items-center gap-2 font-medium">
-          <Info size={16} />
-          {t('settings.tabs.about', { defaultValue: '关于与环境' })}
-        </span>
-      ),
-      children: <AboutAndDiagnosticsCard />
-    }
-  ]
-
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-[var(--ant-color-bg-layout)]">
+    <div className="flex h-full flex-col overflow-hidden bg-background">
       {/* 顶部统一 Header */}
-      <div className="relative z-10 flex min-h-[60px] shrink-0 items-center justify-between gap-4 border-b border-[var(--ant-color-border-secondary)] bg-[var(--ant-color-bg-container)] px-6 py-3.5 shadow-[0_2px_8px_rgba(0,0,0,0.05)] dark:shadow-[0_2px_10px_rgba(0,0,0,0.3)]">
+      <header className="relative z-10 flex min-h-14 shrink-0 items-center justify-between gap-4 border-b border-border bg-card px-6 py-3">
         <div className="flex items-center gap-2.5">
-          <Settings size={18} className="text-[var(--ant-color-primary)] shrink-0" />
-          <span className="text-base font-semibold text-[var(--ant-color-text)]">
+          <Settings className="size-4.5 shrink-0 text-primary" />
+          <h1 className="m-0 text-base font-semibold tracking-tight text-foreground">
             {t('nav.settings', { defaultValue: '设置' })}
-          </span>
+          </h1>
         </div>
-      </div>
+      </header>
 
       {/* 主体 Tabs 内容区 */}
       <div className="min-h-0 flex-1 overflow-auto p-4 md:p-6">
         <div className="mx-auto max-w-4xl">
-          <Tabs
-            activeKey={activeTabKey}
-            onChange={setActiveTabKey}
-            items={tabItems}
-            className="settings-tabs"
-          />
+          <Tabs value={activeTabKey} onValueChange={setActiveTabKey} className="gap-4">
+            <TabsList className="h-9 p-1">
+              <TabsTrigger value="groups" className="h-7 px-3">
+                <Users className="size-3.5" />
+                <span>{t('settings.tabs.authorGroups', { defaultValue: '角色分组' })}</span>
+                {workbench.authorGroups.length > 0 && (
+                  <Badge variant="default" className="ml-0.5 px-1.5 py-0 font-mono text-[11px]">
+                    {workbench.authorGroups.length}
+                  </Badge>
+                )}
+              </TabsTrigger>
+              <TabsTrigger value="preferences" className="h-7 px-3">
+                <Sliders className="size-3.5" />
+                <span>{t('settings.tabs.preferences', { defaultValue: '通用偏好' })}</span>
+              </TabsTrigger>
+              <TabsTrigger value="ai" className="h-7 px-3">
+                <Sparkles className="size-3.5" />
+                <span>{t('settings.tabs.ai', { defaultValue: 'AI 分析' })}</span>
+              </TabsTrigger>
+              <TabsTrigger value="about" className="h-7 px-3">
+                <Info className="size-3.5" />
+                <span>{t('settings.tabs.about', { defaultValue: '关于与环境' })}</span>
+              </TabsTrigger>
+            </TabsList>
+
+            <TabsContent value="groups">
+              <AuthorGroupsCard authorGroups={workbench.authorGroups} />
+            </TabsContent>
+
+            <TabsContent value="preferences">
+              <div className="flex flex-col gap-4">
+                <GeneralPreferencesCard />
+                <HolidayPreferencesCard />
+              </div>
+            </TabsContent>
+
+            <TabsContent value="ai">
+              <AiSettingsSection />
+            </TabsContent>
+
+            <TabsContent value="about">
+              <AboutAndDiagnosticsCard />
+            </TabsContent>
+          </Tabs>
         </div>
       </div>
     </div>

@@ -1,4 +1,4 @@
-import { createElement, type ReactNode } from 'react'
+import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 import type { CommitItem } from '../src/shared/models'
@@ -6,18 +6,10 @@ import { WeeklyChangesFeed } from '../src/renderer/src/features/weekly-report/We
 import { createHolidayCalendar } from '../src/shared/holiday-calendar'
 import bundled2026 from '../src/main/holidays/2026.json'
 
-vi.mock('antd', () => ({
-  Card: ({ children }: { children: ReactNode }) => createElement('div', null, children),
-  Tag: ({ children }: { children: ReactNode }) => createElement('span', null, children),
-  Empty: () => null
-}))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 vi.mock('../src/renderer/src/features/commits/CommitRow', () => ({
   CommitRow: ({ commit, showRepo }: { commit: CommitItem; showRepo?: boolean }) =>
     createElement('span', { 'data-repo': showRepo ? commit.repoName : '' }, commit.message)
-}))
-vi.mock('../src/renderer/src/features/commits/CommitDetailsModal', () => ({
-  CommitDetailsModal: () => null
 }))
 
 it('shows all repositories in author-time order within a day', () => {

@@ -1,22 +1,58 @@
-import { useState } from 'react'
-import { Select, type SelectProps } from 'antd'
+import { useMemo } from 'react'
+import { MultiSelect } from '@renderer/components/ui/multi-select'
 
-type ClosingMultiSelectProps = Omit<
-  SelectProps<string[]>,
-  'mode' | 'onDeselect' | 'onOpenChange' | 'onSelect' | 'open'
->
+export interface ClosingMultiSelectOption {
+  label: string
+  value: string
+  group?: string
+}
 
-export function ClosingMultiSelect(props: ClosingMultiSelectProps): React.JSX.Element {
-  const [open, setOpen] = useState(false)
+export interface ClosingMultiSelectProps {
+  value?: string[]
+  onChange?: (value: string[]) => void
+  options: ClosingMultiSelectOption[]
+  placeholder?: string
+  className?: string
+  disabled?: boolean
+  maxTagCount?: number
+  emptyText?: string
+  'aria-label'?: string
+}
+
+export function ClosingMultiSelect({
+  value = [],
+  onChange,
+  options,
+  placeholder,
+  className,
+  disabled,
+  maxTagCount = 2,
+  emptyText,
+  'aria-label': ariaLabel
+}: ClosingMultiSelectProps): React.JSX.Element {
+  const mappedOptions = useMemo(
+    () =>
+      options.map((opt) => ({
+        value: opt.value,
+        label: opt.group ? `${opt.label} (${opt.group})` : opt.label,
+        searchText: opt.group ? `${opt.label} ${opt.group}` : opt.label
+      })),
+    [options]
+  )
 
   return (
-    <Select<string[]>
-      {...props}
-      mode="multiple"
-      open={open}
-      onOpenChange={setOpen}
-      onSelect={() => setOpen(false)}
-      onDeselect={() => setOpen(false)}
+    <MultiSelect
+      value={value}
+      onChange={(next) => onChange?.(next)}
+      options={mappedOptions}
+      placeholder={placeholder}
+      className={className}
+      disabled={disabled}
+      maxTagCount={maxTagCount}
+      emptyText={emptyText}
+      closeOnSelect
+      size="sm"
+      aria-label={ariaLabel}
     />
   )
 }

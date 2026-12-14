@@ -1,5 +1,7 @@
-import { Switch, Tag, Tooltip } from 'antd'
 import { useTranslation } from 'react-i18next'
+import { Badge } from '@renderer/components/ui/badge'
+import { Switch } from '@renderer/components/ui/switch'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui/tooltip'
 
 interface WorkdayFilterControlProps {
   checked: boolean
@@ -14,22 +16,24 @@ export function WorkdayFilterControl({
 }: WorkdayFilterControlProps): React.JSX.Element {
   const { t } = useTranslation()
   return (
-    <div className="flex min-h-8 shrink-0 items-center gap-1.5">
-      <Tooltip title={t('filterBar.workdaysHint')}>
-        <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs">
-          <Switch
-            size="small"
-            checked={checked}
-            onChange={onChange}
-            aria-label={t('filterBar.onlyWorkdays')}
-          />
-          {t('filterBar.onlyWorkdays')}
-        </span>
+    <div className="flex h-8 shrink-0 items-center gap-1.5">
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <label className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap text-xs text-foreground select-none">
+            <Switch
+              checked={checked}
+              onCheckedChange={onChange}
+              aria-label={t('filterBar.onlyWorkdays')}
+            />
+            <span>{t('filterBar.onlyWorkdays')}</span>
+          </label>
+        </TooltipTrigger>
+        <TooltipContent>{t('filterBar.workdaysHint')}</TooltipContent>
       </Tooltip>
       {checked && hiddenCount > 0 && (
-        <Tag color="orange" bordered={false} className="m-0 text-[11px]">
+        <Badge variant="warning" className="text-[11px]">
           {t('filterBar.hiddenRestCommits', { count: hiddenCount })}
-        </Tag>
+        </Badge>
       )}
     </div>
   )

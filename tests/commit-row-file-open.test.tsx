@@ -8,26 +8,26 @@ const { buttons } = vi.hoisted(() => ({
   buttons: [] as Array<{ label: string; onClick: () => void }>
 }))
 
-vi.mock('antd', () => {
-  const Container = ({ children }: { children: ReactNode }): ReactElement =>
-    createElement('div', null, children)
-  return {
-    Button: ({ children, onClick }: { children: string; onClick: () => void }): ReactElement => {
+vi.mock('../src/renderer/src/components/ui/button', () => ({
+  Button: ({ children, onClick }: { children?: ReactNode; onClick?: () => void }): ReactElement => {
+    if (typeof children === 'string' && onClick) {
       buttons.push({ label: children, onClick })
-      return createElement('button', null, children)
-    },
-    Collapse: ({ items }: { items: Array<{ children: ReactNode }> }): ReactElement =>
-      createElement(
-        'div',
-        null,
-        items.map((item, index) => createElement('div', { key: index }, item.children))
-      ),
-    Space: Container,
-    Tag: Container,
-    Tooltip: Container,
-    Typography: { Text: Container }
+    }
+    return createElement('button', null, children)
   }
-})
+}))
+vi.mock('../src/renderer/src/components/ui/collapsible', () => ({
+  Collapsible: ({ children }: { children?: ReactNode }) => createElement('div', null, children),
+  CollapsibleTrigger: ({ children }: { children?: ReactNode }) =>
+    createElement('div', null, children),
+  CollapsibleContent: ({ children }: { children?: ReactNode }) =>
+    createElement('div', null, children)
+}))
+vi.mock('../src/renderer/src/components/ui/tooltip', () => ({
+  Tooltip: ({ children }: { children?: ReactNode }) => children,
+  TooltipTrigger: ({ children }: { children?: ReactNode }) => children,
+  TooltipContent: () => null
+}))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 vi.mock('../src/renderer/src/components/CursorTooltip', () => ({
   CursorTooltip: ({ children }: { children: ReactNode }) => children

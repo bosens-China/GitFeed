@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { App } from 'antd'
+import { toast } from 'sonner'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import type {
@@ -65,7 +65,6 @@ export function useWorkbench(): {
   adding: boolean
   updating: boolean
 } {
-  const { message } = App.useApp()
   const queryClient = useQueryClient()
   const { t, i18n } = useTranslation()
 
@@ -84,10 +83,10 @@ export function useWorkbench(): {
     onSuccess: (result) => {
       if (result.canceled) return
       syncState(result.state)
-      message.success(t('workbench.addSuccess'))
+      toast.success(t('workbench.addSuccess'))
     },
     onError: (error: Error) => {
-      message.error(
+      toast.error(
         localizeMainProcessError(error, t('workbench.addFailed'), i18n.resolvedLanguage ?? '', t)
       )
     }
@@ -97,10 +96,10 @@ export function useWorkbench(): {
     mutationFn: (id: string) => window.api.removeRepository(id),
     onSuccess: (state) => {
       syncState(state)
-      message.success(t('workbench.removeSuccess'))
+      toast.success(t('workbench.removeSuccess'))
     },
     onError: (error: Error) => {
-      message.error(
+      toast.error(
         localizeMainProcessError(error, t('workbench.removeFailed'), i18n.resolvedLanguage ?? '', t)
       )
     }
@@ -111,7 +110,7 @@ export function useWorkbench(): {
       window.api.updateRepo(id, partial),
     onSuccess: syncState,
     onError: (error: Error) => {
-      message.error(error.message)
+      toast.error(error.message)
     }
   })
 
@@ -119,20 +118,20 @@ export function useWorkbench(): {
     mutationFn: ({ id, memory }: { id: string; memory: ProjectViewMemory }) =>
       window.api.updateProjectView(id, memory),
     onSuccess: (state) => queryClient.setQueryData(workbenchKey, state),
-    onError: (error: Error) => message.error(error.message)
+    onError: (error: Error) => toast.error(error.message)
   })
 
   const weeklyViewMutation = useMutation({
     mutationFn: (memory: WeeklyViewMemory) => window.api.updateWeeklyView(memory),
     onSuccess: (state) => queryClient.setQueryData(workbenchKey, state),
-    onError: (error: Error) => message.error(error.message)
+    onError: (error: Error) => toast.error(error.message)
   })
 
   const updateAuthorGroupsMutation = useMutation({
     mutationFn: (groups: AuthorGroup[]) => window.api.updateAuthorGroups(groups),
     onSuccess: (state) => queryClient.setQueryData(workbenchKey, state),
     onError: (error: Error) => {
-      message.error(error.message)
+      toast.error(error.message)
     }
   })
 
@@ -140,7 +139,7 @@ export function useWorkbench(): {
     mutationFn: (includeMerge: boolean) => window.api.updatePreferences(includeMerge),
     onSuccess: syncState,
     onError: (error: Error) => {
-      message.error(error.message)
+      toast.error(error.message)
     }
   })
 
@@ -149,15 +148,15 @@ export function useWorkbench(): {
     onSuccess: async (diag) => {
       await query.refetch()
       if (diag.status === 'available') {
-        message.success(t('settings.repoAvailable', { defaultValue: '仓库正常可用' }))
+        toast.success(t('settings.repoAvailable', { defaultValue: '仓库正常可用' }))
       } else if (diag.status === 'empty') {
-        message.info(t('settings.repoEmpty', { defaultValue: '空 Git 仓库（尚无提交）' }))
+        toast.info(t('settings.repoEmpty', { defaultValue: '空 Git 仓库（尚无提交）' }))
       } else {
-        message.warning(diag.error || t('settings.repoUnavailable', { defaultValue: '仓库不可用' }))
+        toast.warning(diag.error || t('settings.repoUnavailable', { defaultValue: '仓库不可用' }))
       }
     },
     onError: (error: Error) => {
-      message.error(error.message || t('settings.checkFailed', { defaultValue: '检测失败' }))
+      toast.error(error.message || t('settings.checkFailed', { defaultValue: '检测失败' }))
     }
   })
 

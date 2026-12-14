@@ -14,12 +14,19 @@ const controls = vi.hoisted(() => ({
   value: null as null | [Dayjs, Dayjs],
   buttons: new Map<string, () => void>()
 }))
-vi.mock('antd', () => ({
+
+vi.mock('../src/renderer/src/components/ui/segmented', () => ({
   Segmented: ({ onChange }: { onChange: (value: string) => void }) => {
     controls.select = onChange
     return null
-  },
+  }
+}))
+vi.mock('../src/renderer/src/components/ui/tooltip', () => ({
   Tooltip: ({ children }: { children: ReactNode }) => children,
+  TooltipTrigger: ({ children }: { children: ReactNode }) => children,
+  TooltipContent: () => null
+}))
+vi.mock('../src/renderer/src/components/ui/button', () => ({
   Button: ({
     'aria-label': ariaLabel,
     onClick
@@ -45,8 +52,10 @@ vi.mock('../src/renderer/src/components/HolidayRangePicker', () => ({
   }
 }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
+
 const calendar = createHolidayCalendar([bundled2026])
 const change = vi.fn()
+
 function render(state: TimeRangeState, now = new Date(2026, 9, 10, 15, 30)): void {
   controls.buttons.clear()
   const range = resolveTimeRange(state, now)
@@ -54,6 +63,7 @@ function render(state: TimeRangeState, now = new Date(2026, 9, 10, 15, 30)): voi
     createElement(TimeRangeControl, { state, range, calendar, onChange: change })
   )
 }
+
 beforeEach(() => change.mockClear())
 
 it('shows the complete calendar period and preserves its dates when switching to custom', () => {
