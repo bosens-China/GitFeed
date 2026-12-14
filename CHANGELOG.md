@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.1](https://github.com/bosens-China/GitFeed/compare/v1.4.0...v1.4.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* **ci:** 按发布标签检出打包并校验三平台产物版本 ([bb54e56](https://github.com/bosens-China/GitFeed/commit/bb54e568453fbc2553764636129219f23b666202))
+
 ## [1.4.0](https://github.com/bosens-China/GitFeed/compare/v1.3.1...v1.4.0) (2026-12-11)
 
 
