@@ -1,9 +1,11 @@
 import { app, Menu, shell, BrowserWindow } from 'electron'
 import { join } from 'path'
+import { pathToFileURL } from 'url'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { IpcChannels } from '@shared/ipc'
 import { registerIpcHandlers } from './ipc'
+import { attachWindowNavigationGuards } from './navigation'
 import {
   checkHolidayUpdatesIfDue,
   checkHolidayUpdatesIfEnabled,
@@ -37,18 +39,9 @@ function startHolidayAutoCheckSchedule(): void {
   holidayTimer = setInterval(runHolidayDueCheck, HOLIDAY_POLL_INTERVAL_MS)
 }
 
-function openExternalWebUrl(value: string): void {
-  try {
-    const url = new URL(value)
-    if (url.protocol === 'https:' || url.protocol === 'http:') {
-      void shell.openExternal(url.toString())
-    }
-  } catch {
-    // Ignore malformed and non-web URLs from renderer content.
-  }
-}
-
 function createWindow(): void {
+  const rendererHtmlPath = join(__dirname, '../renderer/index.html')
+  const devRendererUrl = is.dev ? process.env['ELECTRON_RENDERER_URL'] : undefined
   const mainWindow = new BrowserWindow({
     width: 1280,
     height: 840,
@@ -74,20 +67,19 @@ function createWindow(): void {
     runHolidayDueCheck()
   })
 
-  mainWindow.webContents.setWindowOpenHandler((details) => {
-    openExternalWebUrl(details.url)
-    return { action: 'deny' }
-  })
+  attachWindowNavigationGuards(
+    mainWindow.webContents,
+    {
+      devRendererUrl,
+      prodIndexFileUrl: pathToFileURL(rendererHtmlPath).href
+    },
+    (url) => shell.openExternal(url)
+  )
 
-  mainWindow.webContents.on('will-navigate', (event, url) => {
-    event.preventDefault()
-    openExternalWebUrl(url)
-  })
-
-  if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
-    mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL'])
+  if (devRendererUrl) {
+    mainWindow.loadURL(devRendererUrl)
   } else {
-    mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
+    mainWindow.loadFile(rendererHtmlPath)
   }
 }
 
