@@ -32,6 +32,9 @@ jobs:
     if: github.event_name == 'push'
     needs: quality
     runs-on: ubuntu-latest
+    concurrency:
+      group: release-please-${{ github.ref }}
+      cancel-in-progress: false
     permissions:
       contents: write
       issues: write
@@ -39,6 +42,7 @@ jobs:
     outputs:
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
+      version: ${{ steps.release.outputs.version }}
     steps:
       - id: release
         uses: googleapis/release-please-action@v4
@@ -63,32 +67,50 @@ jobs:
           - platform: macOS
             os: macos-latest
             command: pnpm run build && pnpm exec electron-builder --mac --arm64 --publish never
-            artifacts: dist/*.dmg dist/*.zip
             artifact_paths: |-
               dist/*.dmg
               dist/*.zip
           - platform: Windows
             os: windows-latest
             command: pnpm run build && pnpm exec electron-builder --win --x64 --publish never
-            artifacts: dist/*.exe dist/*-portable.zip
             artifact_paths: |-
               dist/*.exe
               dist/*-portable.zip
           - platform: Linux
             os: ubuntu-latest
             command: pnpm run build && pnpm exec electron-builder --linux --x64 --publish never
-            artifacts: dist/*.AppImage dist/*.deb
             artifact_paths: |-
               dist/*.AppImage
               dist/*.deb
     steps:
       - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.release-please.outputs.release_created == 'true' && format('refs/tags/{0}', needs.release-please.outputs.tag_name) || github.sha }}
       - uses: pnpm/setup@v1
         with:
           version: 11
           runtime: node@22
           cache: true
           install: false
+      - name: Verify release checkout
+        if: needs.release-please.outputs.release_created == 'true'
+        shell: bash
+        env:
+          TAG_NAME: ${{ needs.release-please.outputs.tag_name }}
+          EXPECTED_VERSION: ${{ needs.release-please.outputs.version }}
+        run: |
+          set -euo pipefail
+          PKG_VERSION="$(node -p "require('./package.json').version")"
+          TAG_VERSION="${TAG_NAME#v}"
+          if [ -n "$EXPECTED_VERSION" ] && [ "$TAG_VERSION" != "$EXPECTED_VERSION" ]; then
+            echo "Release tag ($TAG_NAME) does not match Release Please version ($EXPECTED_VERSION)" >&2
+            exit 1
+          fi
+          if [ "$PKG_VERSION" != "$TAG_VERSION" ]; then
+            echo "Checked-out package.json version ($PKG_VERSION) does not match release tag ($TAG_NAME)" >&2
+            exit 1
+          fi
+          echo "Verified release checkout: tag=$TAG_NAME version=$PKG_VERSION sha=$(git rev-parse --short HEAD)"
       - run: pnpm install --frozen-lockfile
       - name: Build packages
         run: ${{ matrix.command }}
@@ -101,13 +123,91 @@ jobs:
           $appVersion = node -p "require('./package.json').version"
           Rename-Item -Path dist/win-unpacked -NewName GitFeed
           Compress-Archive -Path dist/GitFeed -DestinationPath "dist/gitfeed-$appVersion-windows-x64-portable.zip"
+      - name: Verify packaged artifacts and version
+        id: verify
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          RELEASE_CREATED: ${{ needs.release-please.outputs.release_created }}
+          TAG_NAME: ${{ needs.release-please.outputs.tag_name }}
+        run: |
+          set -euo pipefail
+          APP_VERSION="$(node -p "require('./package.json').version")"
+          if [ "$RELEASE_CREATED" = "true" ] && [ "v$APP_VERSION" != "$TAG_NAME" ]; then
+            echo "Package version (v$APP_VERSION) does not match release tag ($TAG_NAME)" >&2
+            exit 1
+          fi
+
+          case "$PLATFORM" in
+            macOS)
+              FILES=(
+                "dist/gitfeed-${APP_VERSION}-mac-arm64.dmg"
+                "dist/gitfeed-${APP_VERSION}-mac-arm64.zip"
+              )
+              PLIST_VERSION="$(plutil -extract CFBundleShortVersionString raw dist/mac-arm64/GitFeed.app/Contents/Info.plist)"
+              if [ "$PLIST_VERSION" != "$APP_VERSION" ]; then
+                echo "macOS Info.plist version ($PLIST_VERSION) != expected ($APP_VERSION)" >&2
+                exit 1
+              fi
+              ;;
+            Windows)
+              FILES=(
+                "dist/gitfeed-${APP_VERSION}-windows-x64-setup.exe"
+                "dist/gitfeed-${APP_VERSION}-windows-x64-portable.zip"
+              )
+              if [ ! -f "dist/GitFeed/gitfeed.exe" ]; then
+                echo "Missing unpacked Windows executable dist/GitFeed/gitfeed.exe" >&2
+                exit 1
+              fi
+              ;;
+            Linux)
+              FILES=(
+                "dist/gitfeed-${APP_VERSION}-linux-x86_64.AppImage"
+                "dist/gitfeed-${APP_VERSION}-linux-amd64.deb"
+              )
+              DEB_VERSION="$(dpkg-deb -f "dist/gitfeed-${APP_VERSION}-linux-amd64.deb" Version)"
+              if [ "$DEB_VERSION" != "$APP_VERSION" ]; then
+                echo "Linux .deb version ($DEB_VERSION) != expected ($APP_VERSION)" >&2
+                exit 1
+              fi
+              ;;
+            *)
+              echo "Unsupported platform: $PLATFORM" >&2
+              exit 1
+              ;;
+          esac
+
+          for file in "${FILES[@]}"; do
+            if [ ! -s "$file" ]; then
+              echo "Expected release artifact missing or empty: $file" >&2
+              exit 1
+            fi
+          done
+
+          {
+            echo "artifacts<<EOF"
+            printf '%s\n' "${FILES[@]}"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+          echo "Verified ${PLATFORM} packages for v${APP_VERSION}: ${FILES[*]}"
       - name: Upload release assets
         if: needs.release-please.outputs.release_created == 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           TAG_NAME: ${{ needs.release-please.outputs.tag_name }}
-        run: gh release upload "$TAG_NAME" ${{ matrix.artifacts }} --clobber
+          ARTIFACTS: ${{ steps.verify.outputs.artifacts }}
+        run: |
+          set -euo pipefail
+          FILES=()
+          while IFS= read -r line; do
+            [ -n "$line" ] && FILES+=("$line")
+          done <<< "$ARTIFACTS"
+          if [ "${#FILES[@]}" -eq 0 ]; then
+            echo "No verified release artifacts to upload" >&2
+            exit 1
+          fi
+          gh release upload "$TAG_NAME" "${FILES[@]}" --clobber
       - name: Upload verification packages
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v6
